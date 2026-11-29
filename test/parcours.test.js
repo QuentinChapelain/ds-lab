@@ -215,6 +215,8 @@ test('PC2 l’état des huit projets, depuis leurs sorties', () => {
     changements: 55,
     arrivees: 54,
     enEtat: ['Fond · bouton « Commander à emporter » (au survol)'],
+    passe: true,
+    manquants: 0,
     composants: [],
     dernier: 'Dernier contrôle : 24/11/2026 à 13 h 36, 54 changements arrivés sur 55.',
     complet: true,

@@ -1051,9 +1051,13 @@ export function ecranDeLaRemise(e, { copie = null } = {}) {
   // L'apport : des chiffres lus dans les sorties, jamais repris de la planche ; un chiffre absent ne s'écrit pas.
   const surPages = b.pages > 1 ? `sur tes ${enLettres(b.pages).toLowerCase()} pages` : 'sur ta page';
   const c = b.couleurs;
+  // Un contrôle qui n'est pas passé (D106) : le chiffre des changements dit ce qui est arrivé, jamais « posés » ; et la
+  // tête n'est jamais le calcul seul : sans couleurs mesurées, les changements arrivés viennent d'abord.
   const apport = [
-    ...(c ? [[`${c.avant} → ${c.apres}`, c.mesure ? `couleurs ${surPages}` : `couleurs ${surPages}, d’après le calcul : le prochain contrôle les comptera`]] : []),
-    [String(b.changements), `${b.changements > 1 ? 'changements posés' : 'changement posé'}, sans toucher à l’ancien code`],
+    ...(c && (b.passe || c.mesure) ? [[`${c.avant} → ${c.apres}`, c.mesure ? `couleurs ${surPages}` : `couleurs ${surPages}, d’après le calcul : le prochain contrôle les comptera`]] : []),
+    b.passe
+      ? [String(b.changements), `${b.changements > 1 ? 'changements posés' : 'changement posé'}, sans toucher à l’ancien code`]
+      : [String(b.arrivees), `${b.arrivees > 1 ? 'changements arrivés' : 'changement arrivé'} sur ${b.changements}, sans toucher à l’ancien code`],
     ['4', 'étapes pour ton développeur, chacune livrable seule'],
   ];
   const estBouton = (/** @type {{ nom: string }} */ t) => composantDuType(t.nom)?.cle === 'button';
@@ -1115,7 +1119,8 @@ export function ecranDeLaRemise(e, { copie = null } = {}) {
   return gabarit({
     titre: `Le design system ${deNom(e.produit)} est ${b.complet ? 'prêt' : 'presque prêt'}.`,
     onglet: `La remise · ${e.produit}`,
-    phrase: `${decisions}, et tu as vérifié le résultat sur tes pages. ${b.complet ? 'Il ne reste qu’à le remettre.' : 'Avant de le remettre, regarde ce qui manque, en bas.'}`,
+    // « Tu as vérifié » seulement si le contrôle est passé (D106) ; sinon ce qui a été regardé, et ce qui manque.
+    phrase: `${decisions}, et ${b.passe ? 'tu as vérifié le résultat sur tes pages.' : `tu as regardé le résultat sur tes pages : ${b.manquants ? nombre(b.manquants, 'changement n’y est pas arrivé', 'changements n’y sont pas arrivés') : 'le dernier contrôle n’est pas passé'}.`} ${b.complet ? 'Il ne reste qu’à le remettre.' : 'Avant de le remettre, regarde ce qui manque, en bas.'}`,
     fil: filDe(e),
     corps: `<div class="blocs">
 <ul class="apport">${apport.map(([n, quoi]) => `<li><span class="grand">${esc(n)}</span>${esc(quoi)}</li>`).join('')}</ul>

@@ -90,6 +90,11 @@
  *       (D105) ; les choix du bilan, copiés d'un fichier plus large que ses pages : cinq ;
  *   EC27 aucun fait d'un autre moment (D105) : après « Comparer mon site », ni la marque acceptée ni sa planche, dans
  *       le chat comme à l'écran ; une durée nulle ne se dit pas ;
+ *   EC28 à EC32 la remise dit vrai (D106), un piège par point, écrits avant le correctif : contrôle pas passé, le
+ *       chiffre des changements dit ce qui est arrivé, jamais « posés » (EC28) ; jamais « tu as vérifié », la phrase dit
+ *       ce qui a été regardé et ce qui manque (EC29) ; la tête n'est jamais le calcul seul (EC30) ; le guide n'écrit ni
+ *       « pages vérifiées » ni un changement vu sans être arrivé (EC31) ; les sorties du site fictif ne portent aucun
+ *       choix qui ne vise rien (EC32) ;
  *   EC19 regarder le site sans le montrer (D91) : la page donnée et celles du même site vers lesquelles elle mène,
  *       rendues sans fenêtre, leur titre et leurs composants comptés, les plus riches d'abord ; un site qui ne répond
  *       pas, sa raison en une ligne et la sortie 1 ; --regarder avec un projet : sortie 2.
@@ -1263,9 +1268,11 @@ test('EC26 la décision qui reste est nommée, dans le chat et à la revue ; un 
   assert.match(faitsDuMoment(sept, { sorties: join(FIX, 'decisions', 'sorties') }).join('\n'), /^ {2}Reste : [^;]+ ; [^;]+ ; [^;]+ ; et 4 autres$/m);
   rmSync(join(sorties, 'decisions.json'));
   assert.ok(calculerEtat(lireProjet(f), { base: d }).attente.includes('texte sur le plein terre'));
-  // Les choix du bilan viennent d'un fichier plus large que ses pages : cinq ne visent rien. Dans le chat, trois noms
-  // puis le compte ; à l'écran de la revue, tous. Tout est tranché : rien ne reste.
+  // Cinq choix venus d'un fichier plus large que les pages (ceux que les sorties du bilan portaient avant D106) : dans
+  // le chat, trois noms puis le compte ; à l'écran de la revue, tous. Tout est tranché : rien ne reste.
   const { d: a, f: fa } = avantApres();
+  const fChoix = join(a, 'sorties', 'decisions.json');
+  writeFileSync(fChoix, JSON.stringify({ ...JSON.parse(readFileSync(fChoix, 'utf8')), 'colors|#00a676|fond': '#d4e7db', 'colors|#1b1b1b|texte': '#363026', 'colors|#f5f5f5|bordure': '#d8d6d2', 'colors|#f5f5f5|texte': '#6d675b', 'fontSizes|13px': '12px' }));
   const ea = calculerEtat(lireProjet(fa), { base: a });
   assert.equal(ea.orphelins.length, 5);
   const la = faitsDuMoment(ea, { sorties: join(a, 'sorties') }).join('\n');
@@ -1275,6 +1282,69 @@ test('EC26 la décision qui reste est nommée, dans le chat et à la revue ; un 
   const hr = texte(pageDuParcours(calculerEtat(lireProjet(fa), { base: a })));
   assert.ok(hr.includes('taille de texte 13px, choix : 12px.'), hr);
   assert.doesNotMatch(hr, /Reste à décider/);
+});
+
+/** Une copie du bilan dont le dernier contrôle n'est pas passé : 55 lignes, 51 arrivées, 2 non arrivées, 1 en partie, 1 dans son état. */
+const remiseEnEchec = () => {
+  const d = copie('bilan');
+  changerVerdict(d, (v) => {
+    v.lignes[0].etat = 'non arrivée';
+    v.lignes[1].etat = 'en partie';
+    v.lignes[2].etat = 'non arrivée';
+    v.sortie = 1;
+  });
+  const f = join(d, 'projet.json');
+  return { d, f, e: calculerEtat(lireProjet(f), { base: d }) };
+};
+
+test('EC28 la remise, contrôle pas passé : le chiffre des changements dit ce qui est arrivé, jamais « posés »', () => {
+  const { e } = remiseEnEchec();
+  assert.equal(e.moment, 'remise');
+  const t = texte(pageDuParcours(e));
+  assert.ok(t.includes('51 changements arrivés sur 55, sans toucher à l’ancien code'), t);
+  assert.doesNotMatch(t, /changements? posés?/);
+  // Le contrôle passé : le chiffre d'avant.
+  assert.ok(texte(pageDuParcours(etat('bilan'))).includes('55 changements posés, sans toucher à l’ancien code'));
+});
+
+test('EC29 la remise, contrôle pas passé : jamais « tu as vérifié » ; la phrase dit ce qui a été regardé et ce qui manque', () => {
+  const { e } = remiseEnEchec();
+  const t = texte(pageDuParcours(e));
+  assert.doesNotMatch(t, /tu as vérifié/);
+  assert.ok(t.includes('Tu as pris 15 décisions. L’outil a fait le reste, et tu as regardé le résultat sur tes pages : 3 changements n’y sont pas arrivés. Avant de le remettre, regarde ce qui manque, en bas.'), t);
+  assert.ok(texte(pageDuParcours(etat('bilan'))).includes('et tu as vérifié le résultat sur tes pages. Il ne reste qu’à le remettre.'));
+});
+
+test('EC30 la remise, contrôle pas passé : la tête n’est jamais le calcul seul', () => {
+  const { d, f, e } = remiseEnEchec();
+  const h = pageDuParcours(e);
+  const apport = (/** @type {string} */ x) => texte(/** @type {RegExpExecArray} */ (/<ul class="apport">(.*?)<\/ul>/s.exec(x))[1]).trim();
+  // Sans relevé d'après : ni « 33 → 17 » ni « d'après le calcul » en tête ; les changements arrivés d'abord.
+  assert.doesNotMatch(apport(h), /→|d’après le calcul/);
+  assert.match(apport(h), /^51 changements arrivés sur 55/);
+  // Les couleurs restent dites, en trois chiffres.
+  assert.ok(texte(h).includes('17 Visées par le tri'));
+  assert.deepEqual(enDur(h), []);
+  // Avec un relevé d'après : le départ et le posé, mesurés, restent en tête.
+  writeFileSync(join(d, 'sorties/verify/127.0.0.1_4173/2026-11-24T1336/valeurs-apres.json'), readFileSync(join(d, 'sorties/audit/orbe/127.0.0.1_4173/2026-11-24T1330/audit.json'), 'utf8'));
+  assert.match(apport(pageDuParcours(calculerEtat(lireProjet(f), { base: d }))), /^33 → 33 couleurs sur tes trois pages 51 changements arrivés sur 55/);
+  // Le contrôle passé : le calcul reste en tête, dit comme tel.
+  assert.match(apport(pageDuParcours(etat('bilan'))), /^33 → 17 couleurs sur tes trois pages, d’après le calcul/);
+});
+
+test('EC31 le guide de migration, contrôle pas passé : ni « pages vérifiées », ni un changement compté vu sans être arrivé', () => {
+  const { e } = remiseEnEchec();
+  const md = guide(/** @type {NonNullable<typeof e.remise>} */ (e.remise), /** @type {NonNullable<typeof e.bilan>} */ (e.bilan));
+  assert.doesNotMatch(md, /vérifiées?\b/);
+  assert.ok(md.includes('Sur les 3 pages regardées par le contrôle du designer, 51 changements sur 55 se voient sur l’image ; 3 ne sont pas arrivés ; le dernier se regarde à la main, dans son état : Fond · bouton « Commander à emporter » (au survol).'), md);
+});
+
+test('EC32 les sorties du site fictif : aucun choix qui ne vise rien', () => {
+  for (const m of ['lancement', 'pages', 'constat', 'marque', 'decisions', 'livraison', 'bilan', 'plusieurs']) {
+    const e = etat(m);
+    assert.deepEqual(e.orphelins, [], m);
+    assert.doesNotMatch(faitsDuMoment(e, { sorties: join(FIX, m, 'sorties') }).join('\n'), /Orphelin/, m);
+  }
 });
 
 test('EC27 aucun fait d’un autre moment : après « Comparer mon site », ni la marque acceptée ni sa planche ; jamais « 0 min »', () => {

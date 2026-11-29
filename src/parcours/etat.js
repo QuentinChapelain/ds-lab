@@ -90,7 +90,8 @@ function pagesValidees(sorties) {
  *   main: Main | null, action: string | null, commande: string | null, fait: string | null, lignes: string[],
  *   ecran: Ecran | null, sansEcran: string | null, ouvre: string, refus?: boolean, reportes: number }} Etape
  * @typedef {{ couleurs: { avant: number, vise: number | null, base: number | null, apres: number, mesure: boolean, nonArrivees: number, horsTri: number } | null, pages: number, decisions: number, changements: number, arrivees: number,
- *   enEtat: string[], composants: { nom: string, versions: number, fois: number }[], dernier: string, complet: boolean, manque: string[], humain: string[] }} Bilan
+ *   enEtat: string[], passe: boolean, manquants: number, composants: { nom: string, versions: number, fois: number }[], dernier: string, complet: boolean, manque: string[], humain: string[] }} Bilan
+ *   passe : le dernier contrôle est sorti en 0 ; manquants : ses changements qui ne sont ni arrivés ni à regarder dans un état (D106)
  *   à la remise : les couleurs des pages avant, et après (mesurées sur les pages avec les feuilles, sinon le compte de la
  *   réduction) ; ce que le tri visait (vise) et le nombre de couleurs dont il part (base), qui n'est pas toujours celui
  *   de la mesure ; les changements de couleur qui ne sont pas arrivés et les couleurs que le tri ne range pas, pour dire
@@ -722,6 +723,8 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
       changements: lignesVerdict.filter((l) => l.etat !== 'hors des pages vérifiées').length,
       arrivees,
       enEtat,
+      passe: verdict?.sortie === 0,
+      manquants: lignesVerdict.filter((l) => ['non arrivée', 'en partie', 'non vue', 'déjà en place'].includes(l.etat)).length,
       composants: constatDuSite ? detteDe({ constat: constatDuSite, audit: null }).composants.types.map((t) => ({ nom: t.nom, versions: t.versions.length, fois: t.fois })) : [],
       dernier: `Dernier contrôle : ${ver ? dateDe(ver.nom) : 'aucun'}, ${arriveesSur}.`,
       complet,

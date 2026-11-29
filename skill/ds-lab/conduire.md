@@ -188,6 +188,7 @@ Le rendu validé, l'écran passe seul à la remise : un dossier (`remise/`, à c
 
 - Pas de bouton : c'est la fin. Le chat dit une seule chose : voici ce qu'il remet, à droite ; il copie le mot (« Copier le message », à sa gauche) et le donne au développeur, avec le dossier. Ni les choix reportés, ni le contrôle à relancer, ni « le parcours n'est pas fini » : l'écran les porte.
 - Ne rien ouvrir : ni fichier, ni sortie. Ne citer ni `pertes.md` ni `migration.md` : ils restent pour l'outil, et pour une question précise.
+- Si le dernier contrôle n'est pas passé, l'écran dit « presque prêt » et ce qui n'est pas arrivé : ne jamais dire que tout est vérifié, ni que tous les changements sont posés.
 - L'écran dit les couleurs en trois chiffres : au départ, visées par le tri, posées sur les pages, et pourquoi les deux derniers diffèrent. Si l'humain s'étonne du peu de changement, renvoyer à ces lignes, sans supposer une autre cause.
 - Nommer ce qui n'est pas arrivé par ce que c'est (« le fond du pied de page »), d'après les faits, si l'humain le demande ; c'est un défaut de l'outil, jamais un choix de l'humain.
 

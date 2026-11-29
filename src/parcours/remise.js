@@ -43,7 +43,7 @@ export const INTENTIONS = INTENTIONS_DITES.map(([v]) => v);
  * @typedef {{ produit: string, dossier: string, tokens: string, ajouts: Ajout[],
  *   pages: { nom: string, chemin: string, apres: Ajout[] }[], fichiers: { feuille: string, regles: Regle[], valeurs: number }[],
  *   valeurs: number, lignes: number, nonEcrites: { selecteur: string, feuille: string, ligne: number, propriete: string }[] }} Remise
- * @typedef {{ pages: number, changements: number, arrivees: number, enEtat: string[], composants: { nom: string, versions: number, fois: number }[] }} Controle
+ * @typedef {{ pages: number, changements: number, arrivees: number, enEtat: string[], passe: boolean, manquants: number, composants: { nom: string, versions: number, fois: number }[] }} Controle
  *   ce que le guide lit du dernier contrôle et du relevé des composants (le bilan de la remise)
  */
 
@@ -177,10 +177,15 @@ export function guide(r, c) {
   const g = r.fichiers[0]?.regles[0];
   const exemple = g ? bloc('css', [`${g.selecteur} { ${g.valeurs.map((v) => `${v.propriete}: ${v.avant};`).join(' ')} }`, `${g.selecteur} { ${g.valeurs.map((v) => `${v.propriete}: ${v.apres};`).join(' ')} }`].join('\n')) : [];
   // Ce que le contrôle a vu : les changements sur l'image, et ceux qui se regardent à la main.
-  const vus = c.changements - c.enEtat.length;
-  const surPages = c.pages > 1 ? `Sur les ${c.pages} pages vérifiées` : 'Sur la page vérifiée';
+  // Un contrôle qui n'est pas passé (D106) : les pages sont regardées, pas vérifiées ; seuls les changements arrivés se
+  // voient sur l'image, et ceux qui manquent se comptent.
+  const vus = c.arrivees;
+  const surPages = c.passe
+    ? `${c.pages > 1 ? `Sur les ${c.pages} pages vérifiées` : 'Sur la page vérifiée'}, au contrôle du designer`
+    : `${c.pages > 1 ? `Sur les ${c.pages} pages regardées` : 'Sur la page regardée'} par le contrôle du designer`;
+  const manquants = c.manquants ? ` ; ${c.manquants > 1 ? `${c.manquants} ne sont pas arrivés` : '1 n’est pas arrivé'}` : '';
   const aLaMain = c.enEtat.length ? ` ; ${c.enEtat.length > 1 ? `les ${c.enEtat.length} autres se regardent à la main, dans leur état` : 'le dernier se regarde à la main, dans son état'} : ${liste(c.enEtat)}` : '';
-  const controle = c.changements ? ` ${surPages}, au contrôle du designer, ${vus} ${vus > 1 ? 'changements' : 'changement'} sur ${c.changements} se ${vus > 1 ? 'voient' : 'voit'} sur l’image${aLaMain}.` : '';
+  const controle = c.changements ? ` ${surPages}, ${vus} ${vus > 1 ? 'changements' : 'changement'} sur ${c.changements} se ${vus > 1 ? 'voient' : 'voit'} sur l’image${manquants}${aLaMain}.` : '';
   const types = avecFiche(c);
   const premier = types[0];
   const sansFiche = c.composants.filter((t) => !ficheDuType(t.nom));
