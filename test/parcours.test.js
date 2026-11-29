@@ -209,7 +209,7 @@ test('PC2 l’état des huit projets, depuis leurs sorties', () => {
   assert.deepEqual(resume('bilan'), { temps: ['faite', 'faite', 'faite', 'en cours'], courante: 'Remettre · Remise', main: 'outil', action: 'relancer le contrôle', moment: 'remise', ecran: null, phrase: null });
   assert.deepEqual(b.bilan, {
     // Avant : le compte de la dette (D86), lu dans l'audit ; après : celui de la table.
-    couleurs: { avant: 33, apres: 17, mesure: false },
+    couleurs: { avant: 33, vise: 17, base: 31, apres: 17, mesure: false, nonArrivees: 0, horsTri: 0 },
     pages: 3,
     decisions: 15,
     changements: 55,
@@ -509,8 +509,14 @@ test('PC15 un seul compte de décisions, cartes de plein comprises', () => {
   };
   /** @param {string} m */
   const decisions = (m) => JSON.parse(readFileSync(join(FIX, m, 'sorties/decisions.json'), 'utf8'));
-  assert.deepEqual(compterDecisions(table('decisions'), decisions('decisions')), { total: 15, enAttente: 7 });
-  assert.deepEqual(compterDecisions(table('livraison'), decisions('livraison')), { total: 15, enAttente: 0 });
+  /** Le compte seul, sans les noms de ce qui reste. @param {string} m */
+  const compte = (m) => {
+    const { total, enAttente, attente } = compterDecisions(table(m), decisions(m));
+    assert.equal(attente.length, enAttente, m);
+    return { total, enAttente };
+  };
+  assert.deepEqual(compte('decisions'), { total: 15, enAttente: 7 });
+  assert.deepEqual(compte('livraison'), { total: 15, enAttente: 0 });
   assert.equal(etat('decisions').courante.fait, '8 décisions tranchées sur 15');
   assert.equal(etat('livraison').etapes[3].fait, '15 décisions tranchées sur 15');
   assert.equal(etat('bilan').etapes[3].fait, '15 décisions tranchées sur 15');
@@ -551,8 +557,8 @@ test('PC17 les faits de chaque état : une ligne par fait, sans guillemets ni no
     '  Ensuite : l’écran devant et vérifié, puis la boîte de fin de tour : ce chiffre, la dette est à droite ; un seul bouton, Définir ma marque ; ok tapé vaut le clic ; sans boîte, une phrase, puis attendre ok ; Définir ma marque : parcours --passer dette',
     '  Main : l’humain ; l’accompagner, il décide',
     '  Reporté : 3 choix',
-    '  Durée : 0 min depuis la première mesure, pauses comprises',
   ]);
+  // Une durée nulle ne se dit pas (D105).
   assert.deepEqual(faits(vue('constat')), [
     tete,
     '  Fait : la marque confirmée',
@@ -560,12 +566,12 @@ test('PC17 les faits de chaque état : une ligne par fait, sans guillemets ni no
     '  Ensuite : saisir la marque, sans le dire, puis relire parcours',
     '  Main : l’outil ; enchaîner sans demander',
     '  Reporté : 3 choix',
-    '  Durée : 0 min depuis la première mesure, pauses comprises',
   ]);
   assert.deepEqual(faits(join(FIX, 'decisions')), [
     tete,
     '  Fait : les pages comparées aux fondations ; le reste rangé seul',
     '  Chiffre : 7 décisions à prendre',
+    '  Reste : arrondi 3px (rayon) ; espacement 14px (marge) ; taille de texte 40px ; et 4 autres',
     '  Écran : la revue',
     '  Ensuite : trancher dans la revue ; une fois fini, exporter, puis glisser le fichier dans le chat, que l’IA range',
     '  Main : l’humain ; l’accompagner, il décide',

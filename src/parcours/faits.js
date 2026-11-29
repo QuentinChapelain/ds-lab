@@ -7,6 +7,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { compteDuControle, orphelinsDits, resteDit } from './etat.js';
 
 /** @typedef {import('./etat.js').Etat} Etat @typedef {import('./projet.js').Projet} Projet */
 
@@ -144,6 +145,9 @@ export function faitsDuMoment(e, { sorties }) {
           ['Écran', 'les composants à sa marque'],
           ['Ensuite', boite('ses composants sont à sa marque, à côté de ce qu’ils remplacent ; rien n’est remplacé sur le site ; ni chiffre ni liste', 'Comparer mon site', '--passer composants')],
         );
+      } else if (e.comparaison) {
+        // Après « Comparer mon site » : la marque et sa planche sont d'un autre moment (D105).
+        f.push(['Fait', 'les composants à sa marque, regardés'], ['Écran', 'la comparaison en cours'], ['Ensuite', 'comparer les pages aux fondations, sans le dire, puis relire parcours']);
       } else if (!k.sortie) {
         f.push(['Fait', 'la marque, acceptée'], ['Écran', 'la planche de la marque'], ['Ensuite', 'comparer les pages aux fondations']);
       } else if (k.action?.startsWith('revenir sur une décision')) {
@@ -154,6 +158,8 @@ export function faitsDuMoment(e, { sorties }) {
         f.push(
           ['Fait', 'les pages comparées aux fondations ; le reste rangé seul'],
           ['Chiffre', nombre(/** @type {number} */ (e.chiffres.enAttente), 'décision à prendre', 'décisions à prendre')],
+          // La décision qui reste est nommée (D105).
+          ['Reste', resteDit(e.attente)],
           ['Écran', 'la revue'],
           ['Ensuite', 'trancher dans la revue ; une fois fini, exporter, puis glisser le fichier dans le chat, que l’IA range'],
         );
@@ -167,6 +173,16 @@ export function faitsDuMoment(e, { sorties }) {
       if (!l) {
         if (k.sortie) f.push(['Fait', 'les feuilles posées à côté de l’ancien code'], ['Ensuite', 'les vérifier sur les pages, avant et après']);
         else f.push(['Fait', 'toutes les décisions prises'], ['Ensuite', 'poser les feuilles à côté de l’ancien code, puis les vérifier sur les pages']);
+        break;
+      }
+      // Un contrôle qui n'est pas passé (D105) : jamais « vérifiées » ; le compte se dit avant le bouton, qui reste.
+      if (e.moment === 'avant-apres' && e.avantApres && !e.avantApres.passe) {
+        f.push(
+          ['Fait', 'les feuilles posées à côté de l’ancien code ; le contrôle sur les pages n’est pas passé'],
+          ['Chiffre', compteDuControle(e.avantApres).join(' ; ')],
+          ['Écran', 'l’avant et après, qui dit ce compte en tête'],
+          ['Ensuite', `${boite('ses choix sont posés à côté de l’ancien code, mais tous ne sont pas arrivés sur ses pages : dire le compte, le résultat est à droite ; rien sur le développeur', 'Valider mon rendu', '--passer rendu')} ; revenir sur une décision se dit dans le texte et se tape : parcours --revenir`],
+        );
         break;
       }
       // L'avant et après (D86) : une phrase, ni compte ni liste, rien sur le développeur avant la validation.
@@ -188,8 +204,11 @@ export function faitsDuMoment(e, { sorties }) {
   }
   f.push(['Main', main]);
   if (e.chiffres.reportes && e.moment !== 'remise') f.push(['Reporté', nombre(e.chiffres.reportes, 'choix', 'choix')]);
+  // Un choix exporté qui ne vise plus rien se dit, avec ce qu'il était (D105).
+  if (e.orphelins.length && e.moment !== 'remise') f.push(['Orphelin', orphelinsDits(e.orphelins)]);
+  // Une durée nulle n'est pas un fait : elle ne se dit qu'une fois qu'une sortie suit la première mesure (D105).
   const duree = dureeEcoulee(sorties);
-  if (duree !== null) f.push(['Durée', `${dureeDite(duree)} depuis la première mesure, pauses comprises`]);
+  if (duree) f.push(['Durée', `${dureeDite(duree)} depuis la première mesure, pauses comprises`]);
   const lignes = f.filter(([, v]) => v).map(([cle, v]) => `  ${cle} : ${v}`);
   return lignes.length ? ['Pour le chat, des faits à dire avec tes mots, sans les recopier :', ...lignes] : [];
 }

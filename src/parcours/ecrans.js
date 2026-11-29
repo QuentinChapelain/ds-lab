@@ -20,6 +20,7 @@ import { echelleDeLaTroisieme } from './marque.js';
 import { nomAffiche } from '../lib/echelles.js';
 import { entrees, message } from './remise.js';
 import { COMPOSANTS, INTENTIONS, composantDuType } from './diapason.js';
+import { compteDuControle, orphelinsDits, resteDit } from './etat.js';
 
 /** @typedef {import('./etat.js').Etat} Etat */
 /** @typedef {{ site: string, message: string, saisie: string }} ErreurAjout  le refus d'une page ajoutée */
@@ -982,10 +983,12 @@ export function ecranAvantApres(e, { lecture = null } = {}) {
     ? [rang(a.enEtat.length, 'À regarder à la main', `visible seulement ${ouEtats}`, `${endroits(a.enEtat)}<p>Ouvre la page en direct, sous l’image, pour ${pronom} ${etats.length === 1 && etats[0] === 'au survol' ? 'survoler' : 'voir dans cet état'}.</p>`)]
     : [];
   const decisions = a.decisions ? `Tes ${nombre(a.decisions, 'décision', 'décisions')} et les réglages de l’outil, ensemble,` : 'Les réglages de l’outil,';
+  // Un contrôle qui n'est pas passé se dit en tête, avec son compte, avant les images (D105).
+  const echec = a.passe ? '' : `Tout n’est pas arrivé sur tes pages : ${compteDuControle(a).join(', ')}. `;
   return gabarit({
     titre: 'Avant, après',
     onglet: `Avant, après · ${e.produit}`,
-    phrase: `${decisions} sur ${a.pages > 1 ? `les ${a.pages} pages mesurées` : 'la page mesurée'}. ${lecture ? 'Le rendu que tu as validé.' : 'C’est un aperçu : rien n’est encore installé sur ton site.'}`,
+    phrase: `${echec}${decisions} sur ${a.pages > 1 ? `les ${a.pages} pages mesurées` : 'la page mesurée'}. ${lecture ? 'Le rendu que tu as validé.' : 'C’est un aperçu : rien n’est encore installé sur ton site.'}`,
     fil: filDe(e),
     lecture,
     corps: `<div class="blocs">
@@ -1006,6 +1009,14 @@ ${[...manque, ...familles, ...main].join('\n')}
 }
 
 /**
+ * Au-dessus de la revue (D105), une phrase chacune : les décisions qui restent, par leur nom ; les choix exportés qui ne
+ * visent rien, tous, avec ce qu'ils étaient. Rien quand tout est tranché et que chaque choix vise une ligne.
+ * @param {Etat} e
+ * @returns {string[]}
+ */
+export const resteEtOrphelins = (e) => [...(e.attente.length ? [`Reste à décider : ${resteDit(e.attente)}.`] : []), ...(e.orphelins.length ? [`${orphelinsDits(e.orphelins, { tous: true })}.`] : [])];
+
+/**
  * La revue revue (D88) : la revue des décisions, telle que la réduction l'a écrite, dans le gabarit. Rien ne s'y
  * enregistre : un export n'est rangé que par le chat.
  * @param {Etat} e @param {string} href  l'adresse de la revue
@@ -1014,7 +1025,7 @@ export function ecranDeLaRevue(e, href) {
   return gabarit({
     titre: 'La revue',
     onglet: `La revue · ${e.produit}`,
-    phrase: 'Les décisions que tu as tranchées, avec les cas qu’aucune règle ne sait trancher.',
+    phrase: ['Les décisions que tu as tranchées, avec les cas qu’aucune règle ne sait trancher.', ...resteEtOrphelins(e)].join(' '),
     fil: filDe(e),
     lecture: lectureDe(e, 'revue'),
     corps: `<iframe class="revue" src="${esc(href)}" title="La revue"></iframe>`,
@@ -1076,6 +1087,31 @@ export function ecranDeLaRemise(e, { copie = null } = {}) {
     rang(null, 'Hors du contrôle', null, endroits(b.humain.map((x) => x.charAt(0).toUpperCase() + x.slice(1)))),
   ];
   const decisions = b.decisions ? `Tu as pris ${nombre(b.decisions, 'décision', 'décisions')}. L’outil a fait le reste` : 'L’outil a tout fait';
+  // Les couleurs, en trois chiffres (D105) : le départ, ce que le tri visait, ce qui est posé ; d'où vient chacun, pourquoi
+  // les deux derniers diffèrent, et s'ils comptent la même chose. En mots simples : ni fichier, ni mot de l'outil.
+  const causes = c
+    ? [
+        ...(c.nonArrivees ? [`${nombre(c.nonArrivees, 'changement de couleur n’est pas arrivé', 'changements de couleur ne sont pas arrivés')} sur tes pages`] : []),
+        ...(c.horsTri ? [`le tri laisse ${nombre(c.horsTri, 'couleur telle quelle', 'couleurs telles quelles')}`] : []),
+      ]
+    : [];
+  const pourquoi = causes.length ? `${causes.join(', et ')}.` : 'L’outil ne sait pas encore dire d’où vient cet écart.';
+  const compare =
+    c && c.base !== null && c.base !== c.avant
+      ? ` Le tri ne compte que les couleurs qu’il range : ${c.base} sur les ${c.avant} du départ. Son chiffre ne se compare donc pas tout à fait aux deux autres.`
+      : '';
+  const trois =
+    c && c.vise !== null
+      ? groupe('couleurs', 'Les couleurs, en trois chiffres', rangs([
+          rang(c.avant, 'Au départ', null, '<p>Les couleurs que tes pages affichent, comptées à la mesure.</p>'),
+          rang(c.vise, 'Visées par le tri', null, '<p>Ce qu’il resterait si chaque changement arrivait. C’est un calcul, fait avant de poser les feuilles.</p>'),
+          c.mesure
+            ? rang(c.apres, 'Posées', null, '<p>Les couleurs que tes pages affichent avec les nouvelles feuilles, comptées au dernier contrôle.</p>')
+            : rang(null, 'Posées', null, '<p>Pas encore comptées : le prochain contrôle les comptera.</p>'),
+          ...(c.mesure && c.apres !== c.vise ? [rang(null, 'Pourquoi l’écart', null, `<p>${esc(pourquoi.charAt(0).toUpperCase() + pourquoi.slice(1))}</p>`)] : []),
+          rang(null, 'Ce que compte chaque chiffre', null, `<p>${esc(`Le départ et le posé comptent la même chose : toutes les couleurs que tes pages affichent.${compare}`)}</p>`),
+        ]))
+      : '';
   return gabarit({
     titre: `Le design system ${deNom(e.produit)} est ${b.complet ? 'prêt' : 'presque prêt'}.`,
     onglet: `La remise · ${e.produit}`,
@@ -1083,6 +1119,7 @@ export function ecranDeLaRemise(e, { copie = null } = {}) {
     fil: filDe(e),
     corps: `<div class="blocs">
 <ul class="apport">${apport.map(([n, quoi]) => `<li><span class="grand">${esc(n)}</span>${esc(quoi)}</li>`).join('')}</ul>
+${trois}
 ${etapes}
 ${dossier}
 ${mot}

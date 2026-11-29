@@ -79,6 +79,17 @@
  *       mesure le dit dans son titre et sa phrase, avec quoi faire, et se recharge toujours ; les faits du chat disent
  *       l'arrêt ; un relevé relancé efface la raison ; une version dont l'image n'a pas été prise a son dessin, sur la
  *       dette et sur l'écran des composants, et son titre dit pourquoi ;
+ *   EC24 un contrôle qui n'est pas passé (D105) : ni les faits, ni la commande, ni l'écran n'écrivent « vérifiées » ; le
+ *       compte (arrivés sur le total, en partie, non arrivés) dans le chat, avant le bouton qui reste, et en tête de
+ *       l'avant et après, avant les images ; un piège écrit avant le correctif, rouge sans lui, comme EC25 à EC27 ;
+ *   EC25 la remise (D105) : les couleurs en trois chiffres (au départ, visées par le tri, posées), d'où vient chacun,
+ *       pourquoi les deux derniers diffèrent, et ce que compte chacun quand le tri part d'un autre nombre que la mesure
+ *       (31 pour 33) ; ni nom de fichier ni mot de l'outil ;
+ *   EC26 la décision qui reste, nommée dans les faits et au-dessus de la revue (trois noms au plus, puis le compte) ; un
+ *       choix exporté qui ne vise rien, dit avec ce qu'il était, sans « plus » : trois noms dans le chat, tous à l'écran
+ *       (D105) ; les choix du bilan, copiés d'un fichier plus large que ses pages : cinq ;
+ *   EC27 aucun fait d'un autre moment (D105) : après « Comparer mon site », ni la marque acceptée ni sa planche, dans
+ *       le chat comme à l'écran ; une durée nulle ne se dit pas ;
  *   EC19 regarder le site sans le montrer (D91) : la page donnée et celles du même site vers lesquelles elle mène,
  *       rendues sans fenêtre, leur titre et leurs composants comptés, les plus riches d'abord ; un site qui ne répond
  *       pas, sa raison en une ligne et la sortie 1 ; --regarder avec un projet : sortie 2.
@@ -608,7 +619,8 @@ test('EC11 « Voir mes composants », puis « Comparer mon site », dans le chat
   assert.deepEqual([deux.status, deux.stdout.trim()], [1, 'Ce n’est pas le moment : l’écran du moment est les composants à ta marque.']);
   assert.equal(parcours([f, '--passer', 'composants']).status, 0);
   const e = calculerEtat(lireProjet(f), { base: d });
-  assert.deepEqual([e.moment, e.courante.main, e.courante.action, e.fondations], ['ecran', 'outil', 'lancer la réduction', null]);
+  // La planche de la marque n'est plus le moment (D105) : la page dit la comparaison.
+  assert.deepEqual([e.moment, e.courante.main, e.courante.action, e.fondations], ['sans-ecran', 'outil', 'lancer la réduction', null]);
   assert.match(/** @type {string} */ (e.courante.commande), /^npm run reduce -- .* --brand-colors/);
   // Sans feuille CSS, la preuve « Prêt pour le code » se retire ; dans le parcours, la marque attend son écriture.
   const dossier = join(d, 'marques', 'orbe');
@@ -869,7 +881,7 @@ test('EC14 la remise : les étapes et leurs comptes, le guide de migration ; l�
   const version = (/** @type {number} */ fois) => ({ nom: 'v', fois, apparences: [] });
   writeFileSync(fc, JSON.stringify({ ...constat, types: [{ nom: 'lien', fois: 4, versions: [version(2), version(2)] }, { nom: 'bouton', fois: 8, versions: [1, 2, 1, 2, 2].map(version) }] }));
   const m = calculerEtat(lireProjet(f), { base: d });
-  assert.deepEqual(m.bilan?.couleurs, { avant: 33, apres: 33, mesure: true });
+  assert.deepEqual(m.bilan?.couleurs, { avant: 33, vise: 17, base: 31, apres: 33, mesure: true, nonArrivees: 0, horsTri: 0 });
   const tm = texte(pageDuParcours(m));
   assert.ok(tm.includes('33 → 33 couleurs sur tes trois pages 55 changements'), tm);
   assert.ok(tm.includes('puis remplace les versions en double. Le bouton d’abord : 5 versions pour 8 emplois.'), tm);
@@ -1130,4 +1142,158 @@ test('EC23 la mesure arrêtée, dite à l’écran et dans le chat ; une image n
   const hd = ecranDeLaDette(c);
   assert.match(hd, /<svg class="sans-image" viewBox="0 0 72 32" role="img" aria-label="[^"]*image non prise"><title>[^<]*image non prise : l’élément a quitté la page après le relevé<\/title>/);
   assert.deepEqual(enDur(hd), []);
+});
+
+/** Le verdict d'une copie, changé puis réécrit. @param {string} d @param {(v: any) => void} changer */
+const changerVerdict = (d, changer) => {
+  const fv = join(d, 'sorties/verify/127.0.0.1_4173/2026-11-24T1336/verdict.json');
+  const v = JSON.parse(readFileSync(fv, 'utf8'));
+  changer(v);
+  writeFileSync(fv, JSON.stringify(v));
+};
+
+test('EC24 un contrôle qui n’est pas passé : jamais « vérifiées », le compte dans le chat et en tête de l’avant et après', () => {
+  const { d, f } = avantApres();
+  const sorties = join(d, 'sorties');
+  // Le contrôle passé : le fait le dit, sans compte.
+  const passe = faitsDuMoment(calculerEtat(lireProjet(f), { base: d }), { sorties });
+  assert.ok(passe.includes('  Fait : les feuilles posées à côté de l’ancien code et vérifiées sur les pages'), passe.join('\n'));
+  assert.doesNotMatch(texte(pageDuParcours(calculerEtat(lireProjet(f), { base: d }))), /Tout n’est pas arrivé/);
+  // Le contrôle en échec : 55 lignes, 52 arrivées, 1 en partie, 1 non arrivée, 1 à regarder dans son état.
+  changerVerdict(d, (v) => {
+    v.lignes[0].etat = 'non arrivée';
+    v.lignes[1].etat = 'en partie';
+    v.sortie = 1;
+  });
+  const e = calculerEtat(lireProjet(f), { base: d });
+  assert.equal(e.moment, 'avant-apres');
+  const l = faitsDuMoment(e, { sorties });
+  assert.doesNotMatch(l.join('\n'), /vérifiées|et vérifiés/);
+  assert.ok(l.includes('  Fait : les feuilles posées à côté de l’ancien code ; le contrôle sur les pages n’est pas passé'), l.join('\n'));
+  assert.ok(l.includes('  Chiffre : 52 changements arrivés sur 55 ; 1 en partie ; 1 non arrivé'), l.join('\n'));
+  // Le bouton reste, le compte se dit avant lui.
+  assert.ok(l.some((x) => /dire le compte.* un seul bouton, Valider mon rendu ; .*parcours --passer rendu ; revenir sur une décision se dit dans le texte et se tape : parcours --revenir$/.test(x)), l.join('\n'));
+  // La commande ne l'écrit pas non plus.
+  const r = parcours([f]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /vérifiées|et vérifiés/);
+  // L'écran : le compte en tête, avant les images.
+  const h = pageDuParcours(e);
+  const t = texte(h);
+  const tete = 'Tout n’est pas arrivé sur tes pages : 52 changements arrivés sur 55, 1 en partie, 1 non arrivé.';
+  assert.ok(t.includes(tete), t);
+  assert.ok(t.indexOf(tete) < t.indexOf('Image prise sur ta page'), 'le compte avant les images');
+  assert.doesNotMatch(t, /vérifiées/);
+  assert.deepEqual(enDur(h), []);
+});
+
+test('EC25 la remise : trois chiffres de couleurs, d’où vient chacun, pourquoi ils diffèrent, et s’ils comptent la même chose', () => {
+  const d = copie('bilan');
+  const f = join(d, 'projet.json');
+  // Sans relevé d'après : le départ (33), ce que le tri visait (17) ; le posé n'est pas encore compté.
+  let e = calculerEtat(lireProjet(f), { base: d });
+  assert.deepEqual(e.bilan?.couleurs, { avant: 33, vise: 17, base: 31, apres: 17, mesure: false, nonArrivees: 0, horsTri: 0 });
+  let t = texte(pageDuParcours(e));
+  for (const x of [
+    'Les couleurs, en trois chiffres',
+    '33 Au départ Les couleurs que tes pages affichent, comptées à la mesure.',
+    '17 Visées par le tri Ce qu’il resterait si chaque changement arrivait. C’est un calcul, fait avant de poser les feuilles.',
+    'Posées Pas encore comptées : le prochain contrôle les comptera.',
+    // Le tri part de 31 couleurs, la mesure de 33 : l'écran le dit.
+    'Le départ et le posé comptent la même chose : toutes les couleurs que tes pages affichent. Le tri ne compte que les couleurs qu’il range : 31 sur les 33 du départ. Son chiffre ne se compare donc pas tout à fait aux deux autres.',
+  ])
+    assert.ok(t.includes(x), `${x}\n---\n${t}`);
+  // Le relevé d'après (ici, celui d'avant : 33), et deux changements de couleur qui ne sont pas arrivés.
+  const releve = readFileSync(join(d, 'sorties/audit/orbe/127.0.0.1_4173/2026-11-24T1330/audit.json'), 'utf8');
+  writeFileSync(join(d, 'sorties/verify/127.0.0.1_4173/2026-11-24T1336/valeurs-apres.json'), releve);
+  const manifeste = JSON.parse(readFileSync(join(d, 'sorties/ajout/2026-11-24T1335/feuilles-ajoutees.json'), 'utf8'));
+  const couleurs = new Set(manifeste.lignes.filter((/** @type {any} */ x) => x.famille === 'colors').map((/** @type {any} */ x) => x.id));
+  changerVerdict(d, (v) => {
+    const ls = v.lignes.filter((/** @type {any} */ x) => couleurs.has(x.id) && x.etat === 'arrivée');
+    ls[0].etat = 'non arrivée';
+    ls[1].etat = 'en partie';
+    v.sortie = 1;
+  });
+  e = calculerEtat(lireProjet(f), { base: d });
+  assert.deepEqual(e.bilan?.couleurs, { avant: 33, vise: 17, base: 31, apres: 33, mesure: true, nonArrivees: 2, horsTri: 0 });
+  const h = pageDuParcours(e);
+  t = texte(h);
+  for (const x of [
+    '33 → 33 couleurs sur tes trois pages',
+    '33 Posées Les couleurs que tes pages affichent avec les nouvelles feuilles, comptées au dernier contrôle.',
+    'Pourquoi l’écart 2 changements de couleur ne sont pas arrivés sur tes pages.',
+  ])
+    assert.ok(t.includes(x), `${x}\n---\n${t}`);
+  // En mots simples : ni nom de fichier, ni mot de l'outil.
+  assert.doesNotMatch(t.slice(t.indexOf('Les couleurs, en trois chiffres'), t.indexOf('Ce que fait ton développeur')), /\.json|\.css|verdict|table|réduction|summary/);
+  assert.deepEqual(enDur(h), []);
+});
+
+test('EC26 la décision qui reste est nommée, dans le chat et à la revue ; un choix qui ne vise plus rien est dit, avec ce qu’il était', () => {
+  const d = copie('decisions');
+  const f = join(d, 'projet.json');
+  const sorties = join(d, 'sorties');
+  const t = JSON.parse(readFileSync(join(sorties, 'reductions/127.0.0.1_4173/2026-11-24T1337/table.json'), 'utf8'));
+  /** @type {Record<string, string | false>} */
+  const choix = { 'plein|terre': 'garder' };
+  for (const [fam, { rows }] of Object.entries(t.table.families)) for (const r of /** @type {any[]} */ (rows)) if (r.class === 'décision') choix[`${fam}|${r.old}${r.usage ? `|${r.usage}` : ''}${r.scope ? `|${r.scope}` : ''}`] = r.old;
+  // Une seule décision reste, et un choix vise une couleur que les pages n'ont plus.
+  delete choix['colors|#1f2a44|texte'];
+  choix['colors|#123456|texte'] = '#363026';
+  choix['spacing|99px'] = false;
+  writeFileSync(join(sorties, 'decisions.json'), JSON.stringify(choix));
+  const e = calculerEtat(lireProjet(f), { base: d });
+  assert.deepEqual(e.attente, ['couleur #1f2a44 (texte)']);
+  assert.deepEqual(e.orphelins, ['couleur #123456 (texte), choix : #363026', 'espacement 99px, laissé tel quel']);
+  const l = faitsDuMoment(e, { sorties });
+  assert.ok(l.includes('  Chiffre : 1 décision à prendre'), l.join('\n'));
+  assert.ok(l.includes('  Reste : couleur #1f2a44 (texte)'), l.join('\n'));
+  assert.ok(l.includes('  Orphelin : 2 choix ne correspondent à rien sur les pages lues : couleur #123456 (texte), choix : #363026 ; espacement 99px, laissé tel quel'), l.join('\n'));
+  // La page de la revue le dit, au-dessus du cadre ; la revue revue aussi.
+  for (const h of [pageDuParcours(e), pageDuParcours(calculerEtat(lireProjet(f), { base: d, voir: 'revue' }), { voir: 'revue' })]) {
+    const x = texte(h);
+    assert.ok(x.includes('Reste à décider : couleur #1f2a44 (texte).'), x);
+    assert.ok(x.includes('2 choix ne correspondent à rien sur les pages lues : couleur #123456 (texte), choix : #363026 ; espacement 99px, laissé tel quel.'), x);
+    assert.ok(h.indexOf('Reste à décider') < h.indexOf('<iframe'), 'au-dessus du cadre');
+    assert.deepEqual(enDur(h), []);
+  }
+  // Au-delà de trois, les autres se comptent ; la carte de plein a son nom.
+  const sept = calculerEtat(lireProjet(join(FIX, 'decisions', 'projet.json')), { base: ROOT });
+  assert.equal(sept.attente.length, 7);
+  assert.match(faitsDuMoment(sept, { sorties: join(FIX, 'decisions', 'sorties') }).join('\n'), /^ {2}Reste : [^;]+ ; [^;]+ ; [^;]+ ; et 4 autres$/m);
+  rmSync(join(sorties, 'decisions.json'));
+  assert.ok(calculerEtat(lireProjet(f), { base: d }).attente.includes('texte sur le plein terre'));
+  // Les choix du bilan viennent d'un fichier plus large que ses pages : cinq ne visent rien. Dans le chat, trois noms
+  // puis le compte ; à l'écran de la revue, tous. Tout est tranché : rien ne reste.
+  const { d: a, f: fa } = avantApres();
+  const ea = calculerEtat(lireProjet(fa), { base: a });
+  assert.equal(ea.orphelins.length, 5);
+  const la = faitsDuMoment(ea, { sorties: join(a, 'sorties') }).join('\n');
+  assert.match(la, /^ {2}Orphelin : 5 choix ne correspondent à rien sur les pages lues : [^;]+ ; [^;]+ ; [^;]+ ; et 2 autres$/m);
+  assert.doesNotMatch(la, /Reste :/);
+  rouvrirRevue(fa);
+  const hr = texte(pageDuParcours(calculerEtat(lireProjet(fa), { base: a })));
+  assert.ok(hr.includes('taille de texte 13px, choix : 12px.'), hr);
+  assert.doesNotMatch(hr, /Reste à décider/);
+});
+
+test('EC27 aucun fait d’un autre moment : après « Comparer mon site », ni la marque acceptée ni sa planche ; jamais « 0 min »', () => {
+  const { d, f } = auxFondations();
+  fondationsVues(f);
+  composantsVus(f);
+  const e = calculerEtat(lireProjet(f), { base: d });
+  assert.deepEqual([e.courante.cle, e.courante.main, e.courante.action], ['decisions', 'outil', 'lancer la réduction']);
+  const l = faitsDuMoment(e, { sorties: join(d, 'sorties') });
+  assert.doesNotMatch(l.join('\n'), /la marque, acceptée|la planche de la marque/);
+  assert.ok(l.includes('  Fait : les composants à sa marque, regardés'), l.join('\n'));
+  assert.ok(l.includes('  Ensuite : comparer les pages aux fondations, sans le dire, puis relire parcours'), l.join('\n'));
+  // L'écran ne montre plus la planche de la marque comme le moment en cours.
+  const h = pageDuParcours(e);
+  assert.doesNotMatch(h, /<iframe/);
+  assert.ok(texte(h).includes('Je compare tes pages aux fondations'), texte(h));
+  assert.deepEqual(enDur(h), []);
+  // Une durée nulle ne se dit pas ; une durée mesurée se dit.
+  for (const m of ['lancement', 'pages', 'constat', 'marque', 'decisions', 'livraison', 'bilan', 'plusieurs'])
+    assert.doesNotMatch(faitsDuMoment(etat(m), { sorties: join(FIX, m, 'sorties') }).join('\n'), /Durée : 0 min/, m);
+  assert.ok(faitsDuMoment(etat('decisions'), { sorties: join(FIX, 'decisions', 'sorties') }).includes('  Durée : 7 min depuis la première mesure, pauses comprises'));
 });

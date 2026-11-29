@@ -12,7 +12,7 @@ import { basename, join, relative, resolve } from 'node:path';
 import { lireAvancement } from '../lib/avancement.js';
 import { lireJson } from '../lib/fichiers.js';
 import { deNom, liste } from '../lib/format.js';
-import { compterDecisions } from '../reduce/propose.js';
+import { compterDecisions, decisionKeysOrphelines } from '../reduce/propose.js';
 import { RESOLVER } from '../tokens/resolver.js';
 import { pageName, VALEURS_APRES } from '../verify/reference.js';
 import { detteDe, valeurs as valeursDe } from './dette.js';
@@ -89,10 +89,12 @@ function pagesValidees(sorties) {
  * @typedef {{ cle: CleEtape, nom: string, temps: string, acteurs: string, faite: boolean, etat: EtatEtape, sortie: boolean,
  *   main: Main | null, action: string | null, commande: string | null, fait: string | null, lignes: string[],
  *   ecran: Ecran | null, sansEcran: string | null, ouvre: string, refus?: boolean, reportes: number }} Etape
- * @typedef {{ couleurs: { avant: number, apres: number, mesure: boolean } | null, pages: number, decisions: number, changements: number, arrivees: number,
+ * @typedef {{ couleurs: { avant: number, vise: number | null, base: number | null, apres: number, mesure: boolean, nonArrivees: number, horsTri: number } | null, pages: number, decisions: number, changements: number, arrivees: number,
  *   enEtat: string[], composants: { nom: string, versions: number, fois: number }[], dernier: string, complet: boolean, manque: string[], humain: string[] }} Bilan
  *   à la remise : les couleurs des pages avant, et après (mesurées sur les pages avec les feuilles, sinon le compte de la
- *   réduction) ; les changements du dernier contrôle ; les types de composants relevés, ceux qui ont des versions
+ *   réduction) ; ce que le tri visait (vise) et le nombre de couleurs dont il part (base), qui n'est pas toujours celui
+ *   de la mesure ; les changements de couleur qui ne sont pas arrivés et les couleurs que le tri ne range pas, pour dire
+ *   l'écart (D105) ; les changements du dernier contrôle ; les types de composants relevés, ceux qui ont des versions
  * @typedef {{ versions: number | null, valeurs: number | null, decisions: number | null, enAttente: number | null, reportes: number }} Chiffres  ce que citent les faits du moment
  * @typedef {import('./dette.js').Dette & { site: Site, pages: string[], valeursHref: string | null, composantsHref: string, captures: string,
  *   autres: { id: string, nom: string, href: string }[] }} Dette  la dette du premier site mesuré, au moment de la dette
@@ -100,8 +102,10 @@ function pagesValidees(sorties) {
  *   courante: Etape, moment: 'pages' | 'mesure' | 'dette' | 'marque' | 'jetons' | 'fondations' | 'composants' | 'avant-apres' | 'ecran' | 'sans-ecran' | 'remise', dette: Dette | null,
  *   marque: { site: Site, lecture: import('./marque.js').Lecture, choix: import('./marque.js').Choix, apercu: import('./marque.js').Apercu, planche: string | null } | null, ecran: (Ecran & { etape: CleEtape, precedente: boolean }) | null,
  *   fondations: Fondations | null, composants: Composants | null, avantApres: AvantApres | null, remise: import('./remise.js').Remise | null, phrase: string | null, bilan: Bilan | null, chiffres: Chiffres, voisin: string | null, livraison: Livraison | null,
- *   revoir: Revu[], revue: string | null, mesure: Mesure | null, preparation: Ligne[] | null }} Etat  revoir : les écrans faits qui se revoient ; revue : l'adresse de la revue ;
- *   mesure : où en est la mesure, au moment de la mesure ; preparation : où en est l'écriture des tokens, au moment des jetons (D93)
+ *   revoir: Revu[], revue: string | null, mesure: Mesure | null, preparation: Ligne[] | null, attente: string[], orphelins: string[], comparaison: boolean }} Etat  revoir : les écrans faits qui se revoient ; revue : l'adresse de la revue ;
+ *   mesure : où en est la mesure, au moment de la mesure ; preparation : où en est l'écriture des tokens, au moment des jetons (D93) ;
+ *   attente : chaque décision qui reste à prendre, par son nom ; orphelins : chaque choix exporté qui ne vise plus rien, avec ce
+ *   qu'il était ; comparaison : « Comparer mon site » est passé, la comparaison des pages n'a encore rien écrit (D105)
  * @typedef {{ nom: string, detail: string, etat: string }} Ligne  une ligne de « Où j'en suis » : Mesurée, En cours, À faire, Pas mesurée ; Fait, Pas fait
  * @typedef {{ sites: { id: string, nom: string, pages: Ligne[], composants: Ligne }[], arret: string | null }} Mesure  arret : la mesure
  *   arrêtée, dite en une phrase : un relevé pas fait, sans constat (D104)
@@ -115,9 +119,11 @@ function pagesValidees(sorties) {
  *   relevés sans composant ; les autres composants
  * @typedef {{ pages: number, arrivees: number, total: number, manquantes: { titre: string, elements: number, cause: string | null }[] }} Livraison  la dernière vérification
  * @typedef {{ verification: string, dossierAjout: string, vues: { nom: string, avant: string, apres: string, plusHaute: 'avant' | 'apres', direct: string }[], pages: number, decisions: number,
- *   changements: number, arrivees: number, manquantes: string[], enEtat: string[],
+ *   changements: number, arrivees: number, manquantes: string[], enEtat: string[], passe: boolean, enPartie: number, nonArrivees: number, autres: number,
  *   familles: { cle: string, titre: string, compte: number, exemple: { ancienne: string, nouvelle: string, ou: string } | null }[] }} AvantApres  au moment de
- *   l'avant et après : les images de chaque page, et ce qui a changé ; chaque vue a l'adresse de sa page en direct
+ *   l'avant et après : les images de chaque page, et ce qui a changé ; chaque vue a l'adresse de sa page en direct ;
+ *   passe : le contrôle est sorti en 0 ; sinon ses comptes se disent (en partie, non arrivés, les autres : non vus ou
+ *   déjà en place) (D105)
  */
 
 /** Les quatre temps et leurs étapes (présentation de l'outil, D72, D88) : la livraison se vérifie, avant et après ; le suivi est la remise. */
@@ -139,10 +145,48 @@ const PHRASES = {
   marque: 'Une couleur de marque devient douze pas. Le pas 9 est la couleur exacte.',
   refus: 'Une marque illisible n’entre pas, et le message dit pourquoi.',
   revue: 'On choisit une relation, pas une valeur.',
+  comparaison: 'Je compare tes pages aux fondations.',
 };
 
 /** Accord en nombre : 0 et 1 au singulier. @param {number} n @param {string} un @param {string} plusieurs */
 const nombre = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
+
+/** Le nom d'une famille de la table, dit au singulier. */
+const FAMILLES_DITES = /** @type {Record<string, string>} */ ({ colors: 'couleur', spacing: 'espacement', fontSizes: 'taille de texte', radii: 'arrondi' });
+
+/**
+ * Le nom d'une décision (D105) : sa famille, sa valeur et son usage (« couleur #1f2a44 (texte) ») ; pour une carte de
+ * plein, « texte sur le plein » et le nom de l'échelle.
+ * @param {string} famille @param {string} valeur @param {string} [usage]
+ */
+const nomDeDecision = (famille, valeur, usage) => (famille === 'plein' ? `texte sur le plein ${valeur}` : `${FAMILLES_DITES[famille] ?? famille} ${valeur}${usage ? ` (${usage})` : ''}`);
+
+/** Au plus tant de décisions nommées ; les autres se comptent. */
+const DECISIONS_NOMMEES = 3;
+
+/** Les décisions qui restent, dites : trois noms au plus, puis « et n autres ». @param {string[]} attente */
+export const resteDit = (attente) =>
+  [...attente.slice(0, DECISIONS_NOMMEES), ...(attente.length > DECISIONS_NOMMEES ? [`et ${nombre(attente.length - DECISIONS_NOMMEES, 'autre', 'autres')}`] : [])].join(' ; ');
+
+/**
+ * Les choix exportés qui ne visent rien, dits en une phrase sans point. L'outil ne sait pas s'ils visaient quelque chose
+ * avant : il ne dit pas « plus ». Dans le chat, trois noms au plus, puis le compte des autres ; à l'écran, tous.
+ * @param {string[]} orphelins @param {{ tous?: boolean }} [o]
+ */
+export const orphelinsDits = (orphelins, { tous = false } = {}) =>
+  `${nombre(orphelins.length, 'choix ne correspond', 'choix ne correspondent')} à rien sur les pages lues : ${tous ? orphelins.join(' ; ') : resteDit(orphelins)}`;
+
+/**
+ * Le compte d'un contrôle qui n'est pas passé (D105) : les changements arrivés sur le total, puis chaque compte non nul.
+ * @param {{ changements: number, arrivees: number, enPartie: number, nonArrivees: number, autres: number }} a
+ * @returns {string[]}
+ */
+export const compteDuControle = (a) => [
+  `${nombre(a.arrivees, 'changement arrivé', 'changements arrivés')} sur ${a.changements}`,
+  ...(a.enPartie ? [`${a.enPartie} en partie`] : []),
+  ...(a.nonArrivees ? [nombre(a.nonArrivees, 'non arrivé', 'non arrivés')] : []),
+  ...(a.autres ? [nombre(a.autres, 'non vu ou déjà en place', 'non vus ou déjà en place')] : []),
+];
 
 
 /** « dans le site a », « dans les sites a et b ». @param {{ id: string }[]} l */
@@ -367,7 +411,16 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
   const table = fTable && existsSync(fTable) ? lireJson(fTable) : null;
   const decisions = existsSync(fichierDecisions) ? lireJson(fichierDecisions) : (table?.decisions ?? {});
   // Le même compte que la sortie de reduce (D73).
-  const { total, enAttente } = table ? compterDecisions({ families: table.table?.families ?? {}, pleins: table.table?.pleins ?? [] }, decisions) : { total: 0, enAttente: 0 };
+  const laTable = { families: table?.table?.families ?? {}, pleins: table?.table?.pleins ?? [] };
+  const { total, enAttente, attente: enCours } = table ? compterDecisions(laTable, decisions) : { total: 0, enAttente: 0, attente: [] };
+  const attente = enCours.map((x) => nomDeDecision(x.family, x.old, x.usage));
+  // Un choix exporté qui ne vise plus aucune ligne de la table : dit avec ce qu'il était, sa valeur ou son refus (D105).
+  const orphelins = table
+    ? decisionKeysOrphelines(laTable, decisions).map((k) => {
+        const [famille, valeur, usage] = k.split('|');
+        return `${nomDeDecision(famille, valeur ?? '', usage)}, ${decisions[k] === false ? 'laissé tel quel' : `choix : ${decisions[k]}`}`;
+      })
+    : [];
   const voisinDecisions = table && enAttente ? voisin(sorties, 'decisions.json') : null;
   const nonLues = !!table && existsSync(fichierDecisions) && trie(table.decisions ?? {}) !== trie(decisions);
   const sansModifs = !!red && !existsSync(join(red.chemin, 'modifications.json'));
@@ -597,6 +650,8 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
     composants = composantsDuSite();
     if (composants) Object.assign(etapeDecisions, { main: 'designer', action: 'regarder tes composants à ta marque, puis comparer ton site', commande: null });
   }
+  // « Comparer mon site » est passé, la comparaison n'a encore rien écrit : ni la marque ni sa planche ne sont le moment (D105).
+  const comparaison = parEcran && etapeMarques.faite && ecrits && !table && existsSync(join(sorties, FONDATIONS_VUES)) && existsSync(join(sorties, COMPOSANTS_VUS));
   const etapes = [site, constat, etapeMarques, etapeDecisions, livraison, suivi];
   const reportes = etapes.reduce((n, e) => n + e.reportes, 0);
   const i = etapes.findIndex((e) => !e.faite);
@@ -611,7 +666,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
   /** @type {Etat['ecran']} */
   let ecran = null;
   if (courante.ecran && courante.sortie) ecran = { ...courante.ecran, etape: courante.cle, precedente: false };
-  else if (!courante.sortie && i > 0 && etapes[i - 1].ecran) ecran = { .../** @type {Ecran} */ (etapes[i - 1].ecran), etape: etapes[i - 1].cle, precedente: true };
+  else if (!courante.sortie && i > 0 && etapes[i - 1].ecran && !comparaison) ecran = { .../** @type {Ecran} */ (etapes[i - 1].ecran), etape: etapes[i - 1].cle, precedente: true };
   // Pendant la mesure, un écran d'attente (D77) : les pages sont validées, aucune n'est encore mesurée.
   // La saisie en cours après « Confirmer ma marque » : l'écran d'attente, jusqu'aux fondations (D83).
   const moment =
@@ -630,6 +685,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
   const phrase =
     moment === 'pages' || moment === 'mesure' || moment === 'dette' || moment === 'marque' || moment === 'jetons' || moment === 'fondations' || moment === 'composants' || moment === 'avant-apres' || moment === 'remise' ? null
     : refus ? PHRASES.refus
+    : comparaison && courante.cle === 'decisions' ? PHRASES.comparaison
     : ecran?.etape === 'constat' ? PHRASES.constat
     : ecran?.etape === 'marques' ? PHRASES.marque
     : ecran?.etape === 'decisions' ? PHRASES.revue
@@ -646,13 +702,21 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
     const avant = fa && existsSync(fa) ? couleursDe(fa) : undefined;
     const fApres = ver && join(ver.chemin, VALEURS_APRES);
     const mesuree = fApres && existsSync(fApres) ? couleursDe(fApres) : undefined;
-    const calculee = table?.table?.families?.colors?.summary?.after;
+    const resume = table?.table?.families?.colors?.summary;
+    const calculee = resume?.after;
     const apres = mesuree ?? calculee;
+    // Pourquoi le posé n'est pas le visé (D105) : les changements de couleur qui ne sont pas arrivés, lus dans le dernier
+    // contrôle par la famille de chaque ligne ; les couleurs que le tri ne range pas.
+    const familleDe = new Map(/** @type {any[]} */ (aManifeste ? (lireJson(join(dossierAjout, 'feuilles-ajoutees.json')).lignes ?? []) : []).map((l) => [l.id, l.famille]));
+    const nonArrivees = lignesVerdict.filter((l) => familleDe.get(l.id) === 'colors' && ['non arrivée', 'en partie', 'non vue'].includes(l.etat)).length;
     const enEtat = lignesVerdict.filter((l) => l.etat === 'non vérifiable (état)').map((l) => String(l.titre ?? l.id));
     const complet = marques.every((m) => m.statut === 'acceptée') && verdict?.sortie === 0;
     const constatDuSite = aConstat.find((x) => x.site === premier)?.constat;
     bilan = {
-      couleurs: avant !== undefined && typeof apres === 'number' ? { avant, apres, mesure: mesuree !== undefined } : null,
+      couleurs:
+        avant !== undefined && typeof apres === 'number'
+          ? { avant, vise: typeof calculee === 'number' ? calculee : null, base: typeof resume?.before === 'number' ? resume.before : null, apres, mesure: mesuree !== undefined, nonArrivees, horsTri: typeof resume?.outOfTable === 'number' ? resume.outOfTable : 0 }
+          : null,
       pages: premier.pages.length,
       decisions: total - enAttente,
       changements: lignesVerdict.filter((l) => l.etat !== 'hors des pages vérifiées').length,
@@ -690,6 +754,10 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
       arrivees,
       manquantes: changements.filter((l) => ['non arrivée', 'en partie', 'non vue', 'déjà en place'].includes(l.etat)).map((l) => String(l.titre ?? l.id)),
       enEtat: changements.filter((l) => l.etat === 'non vérifiable (état)').map((l) => String(l.titre ?? l.id)),
+      passe: verdict.sortie === 0,
+      enPartie: changements.filter((l) => l.etat === 'en partie').length,
+      nonArrivees: changements.filter((l) => l.etat === 'non arrivée').length,
+      autres: changements.filter((l) => l.etat === 'non vue' || l.etat === 'déjà en place').length,
       familles: /** @type {const} */ ([
         ['colors', 'couleurs'],
         ['spacing', 'espacements'],
@@ -793,6 +861,9 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
       reportes,
     },
     voisin: voisinDecisions,
+    attente,
+    orphelins,
+    comparaison,
     dette,
     marque,
     fondations,

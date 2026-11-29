@@ -23,6 +23,7 @@ import {
   ecranDeLaRemise,
   filDe,
   lectureDe,
+  resteEtOrphelins,
   style,
   DEBUT_JETONS,
   FIN_JETONS,
@@ -85,6 +86,8 @@ function moment(e) {
   if (e.phrase) b.push(`<p class="phrase">${esc(e.phrase)}</p>`);
   b.push(lignesDuMoment(e));
   b.push(action(e));
+  // À la revue : la décision qui reste, par son nom, et les choix qui ne visent plus rien (D105).
+  if (e.ecran?.etape === 'decisions') for (const x of resteEtOrphelins(e)) b.push(`<p>${esc(x)}</p>`);
   if (e.ecran) {
     b.push(`<p><a href="${esc(e.ecran.href)}">Ouvrir seul</a></p>`);
     b.push(`<iframe src="${esc(e.ecran.href)}" title="${esc(e.ecran.titre)}"></iframe>`);

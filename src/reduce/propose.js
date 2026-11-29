@@ -1170,16 +1170,18 @@ export function decisionFor(decisions, family, r) {
  * Le compte des décisions, le seul (D73), que lisent la sortie de reduce et le parcours : une décision est une ligne de
  * classe « décision » hors de toute carte de plein, ou une carte de plein (texte sur plein). Une ligne qu'une carte a
  * rattachée après coup reste comptée si elle a sa propre décision : elle a été tranchée ; sans décision propre, la
- * carte la tranche et elle ne compte pas à part.
+ * carte la tranche et elle ne compte pas à part. `attente` : celles qui restent à prendre, une par ligne (sa famille,
+ * sa valeur, son usage) ou par carte (famille « plein », l'échelle pour valeur), dans l'ordre de la table.
  * @param {{ families: Record<string, { rows: Row[] }>, pleins?: { key: string, rows?: { key: string }[] }[] }} table
  * @param {Record<string, string | false>} decisions
- * @returns {{ total: number, enAttente: number }}
+ * @returns {{ total: number, enAttente: number, attente: { family: string, old: string, usage?: string }[] }}
  */
 export function compterDecisions(table, decisions) {
   const pleins = table.pleins ?? [];
   const dansCarte = new Set(pleins.flatMap((g) => (g.rows ?? []).map((x) => x.key)));
   let total = 0;
-  let enAttente = 0;
+  /** @type {{ family: string, old: string, usage?: string }[]} */
+  const attente = [];
   for (const [family, { rows }] of Object.entries(table.families))
     for (const r of rows) {
       if (r.class !== 'décision') continue;
@@ -1189,13 +1191,13 @@ export function compterDecisions(table, decisions) {
         continue;
       }
       total++;
-      if (!tranchee) enAttente++;
+      if (!tranchee) attente.push({ family, old: r.old, usage: r.usage });
     }
   for (const g of pleins) {
     total++;
-    if (decisions[g.key] === undefined) enAttente++;
+    if (decisions[g.key] === undefined) attente.push({ family: 'plein', old: g.key.replace(/^plein\|/, '') });
   }
-  return { total, enAttente };
+  return { total, enAttente: attente.length, attente };
 }
 
 /**

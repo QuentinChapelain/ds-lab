@@ -114,6 +114,8 @@ Lancer depuis le clone `cd "$DS_LAB" && npm run parcours -- <chemin du projet> -
 
 Sous ses lignes, `parcours` écrit les faits du moment : ce qui vient d'être fait, le chiffre du moment, l'écran, ce qui vient ensuite, qui a la main, ce qui n'est pas arrivé, ce qui revient au développeur, les choix reportés, le temps écoulé. Ce sont des faits, pas des messages : l'IA les dit avec ses mots, dans la voix, sans les recopier. Sans fait nouveau, rien à dire : enchaîner.
 
+Un fait n'est écrit que s'il est vrai à ce moment. « Reste » nomme les décisions à prendre (trois au plus, puis leur compte) : dire celle qui reste par son nom, jamais « une décision » tout court. « Orphelin » dit un choix exporté qui ne correspond à rien sur les pages lues, avec ce qu'il était : le dire une fois, en une phrase, sans le réparer seul, et sans supposer pourquoi. Le temps écoulé n'est écrit qu'une fois qu'il se mesure : ne jamais dire « 0 min ».
+
 ## La mesure et la dette
 
 - La mesure lancée, l'écran de la mesure en cours paraît au rechargement : lancer la mesure que donne `parcours`, sans rien dire de plus qu'une phrase (« je mesure tes pages »).
@@ -141,7 +143,7 @@ Les tokens écrits, l'écran passe seul aux fondations : rien à décider, un é
 Les fondations vues, l'écran montre les composants de Diapason à sa marque : rien à décider, un écran à regarder.
 
 - Le résumé dit que ses composants sont à sa marque, à côté de ce qu'ils remplacent, et que rien n'est remplacé sur le site. Ni chiffre récité, ni liste.
-- « Comparer mon site » (`--passer composants`) : l'IA enchaîne la commande que donne `parcours`, sans le dire. Pas de comparaison avant.
+- « Comparer mon site » (`--passer composants`) : l'IA enchaîne la commande que donne `parcours`, sans le dire. Pas de comparaison avant. Pendant la comparaison, la page dit « Je compare tes pages aux fondations. » : ne plus parler de la marque ni de sa planche.
 
 ## Quand la main est à l'outil
 
@@ -172,9 +174,10 @@ Accompagner, ne pas attendre.
 
 ## L'avant et après
 
-Les feuilles posées et vérifiées, l'écran passe seul à l'avant et après : la troisième porte, à l'humain.
+Les feuilles posées et contrôlées sur les pages, l'écran passe seul à l'avant et après : la troisième porte, à l'humain.
 
-- Le résumé dit que ses choix sont posés à côté de l'ancien code et vérifiés. Ni compte, ni liste : l'écran les montre. Rien sur le développeur avant la validation.
+- Le contrôle passé (les faits disent « vérifiées ») : le résumé dit que ses choix sont posés à côté de l'ancien code et vérifiés. Ni compte, ni liste : l'écran les montre. Rien sur le développeur avant la validation.
+- Le contrôle pas passé (les faits disent qu'il n'est pas passé, et donnent le compte) : ne jamais dire « vérifié ». Le résumé dit le compte, tel que les faits le donnent : les changements arrivés sur le total, ceux en partie, ceux qui ne sont pas arrivés. L'écran le dit en tête. Le bouton « Valider mon rendu » reste : l'humain décide en le sachant.
 - « Valider mon rendu » (`--passer rendu`) : la remise s'écrit, et l'écran y passe au rechargement.
 - « Revenir sur une décision » n'est pas un bouton : la question le dit (« ou dis-moi si tu veux revenir sur une décision »), et l'humain le tape. Alors `npm run parcours -- <chemin du projet> --revenir`, recharger l'écran : la revue rouverte. L'accompagner comme à la revue ; le fichier exporté et rangé, l'IA enchaîne la réduction, les feuilles et la vérification que donne `parcours`, sans le dire, et l'écran revient.
 - Chaque page a « Ouvrir la page en direct » : la page du site, les feuilles posées ; c'est là qu'on regarde un survol.
@@ -185,6 +188,7 @@ Le rendu validé, l'écran passe seul à la remise : un dossier (`remise/`, à c
 
 - Pas de bouton : c'est la fin. Le chat dit une seule chose : voici ce qu'il remet, à droite ; il copie le mot (« Copier le message », à sa gauche) et le donne au développeur, avec le dossier. Ni les choix reportés, ni le contrôle à relancer, ni « le parcours n'est pas fini » : l'écran les porte.
 - Ne rien ouvrir : ni fichier, ni sortie. Ne citer ni `pertes.md` ni `migration.md` : ils restent pour l'outil, et pour une question précise.
+- L'écran dit les couleurs en trois chiffres : au départ, visées par le tri, posées sur les pages, et pourquoi les deux derniers diffèrent. Si l'humain s'étonne du peu de changement, renvoyer à ces lignes, sans supposer une autre cause.
 - Nommer ce qui n'est pas arrivé par ce que c'est (« le fond du pied de page »), d'après les faits, si l'humain le demande ; c'est un défaut de l'outil, jamais un choix de l'humain.
 
 ## Revoir un écran passé
