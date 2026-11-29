@@ -66,6 +66,25 @@ export function compileSources(config) {
 }
 
 /**
+ * Des sources qui ne sont pas celles du site mesuré (D107), jugées sur sa mesure : `feuilles`, aucune règle ne
+ * reconnaît une seule de ses feuilles ; `tiers`, des éléments tiers sont déclarés et aucun n'est sur ses pages. Une
+ * mesure qui ne porte pas ses feuilles ou ses éléments tiers ne permet pas de juger : faux.
+ * @param {unknown} config  le fichier de sources, lu
+ * @param {any} audit  audit.json
+ * @returns {{ feuilles: boolean, tiers: boolean }}
+ */
+export function sourcesEtrangeres(config, audit) {
+  const c = compileSources(config);
+  const etiquettes = new Set(/** @type {any} */ (config).rules.map((/** @type {any} */ r) => r.label));
+  const feuilles = audit?.declared?.sheets;
+  const tiers = audit?.rendered?.thirdParty;
+  return {
+    feuilles: etiquettes.size > 0 && Array.isArray(feuilles) && feuilles.length > 0 && !feuilles.some((s) => etiquettes.has(s.source)),
+    tiers: c.thirdParty.length > 0 && !!tiers && tiers.elements === 0,
+  };
+}
+
+/**
  * Charge la configuration des sources.
  * - `path` fourni : le fichier doit exister et être valide (sinon erreur) ;
  * - sinon aucun fichier n'est lu (pas même local/sources.json) : attribution par

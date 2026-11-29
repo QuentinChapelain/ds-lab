@@ -95,6 +95,10 @@
  *       ce qui a été regardé et ce qui manque (EC29) ; la tête n'est jamais le calcul seul (EC30) ; le guide n'écrit ni
  *       « pages vérifiées » ni un changement vu sans être arrivé (EC31) ; les sorties du site fictif ne portent aucun
  *       choix qui ne vise rien (EC32) ;
+ *   EC33 une page fictive d'un autre hôte (fixtures/autre-hote/), mesurée avec les sources du site fictif (D107) :
+ *       aucune règle ne reconnaît sa feuille, le bandeau déclaré n'est sur aucune page, et son propre bandeau entre
+ *       dans la mesure ; les faits de la dette le disent en une ligne, avec la commande du dossier neutre ; le site
+ *       fictif, ou une mesure qui ne porte ni feuilles ni éléments tiers : rien ; un piège écrit avant le correctif ;
  *   EC19 regarder le site sans le montrer (D91) : la page donnée et celles du même site vers lesquelles elle mène,
  *       rendues sans fenêtre, leur titre et leurs composants comptés, les plus riches d'abord ; un site qui ne répond
  *       pas, sa raison en une ligne et la sortie 1 ; --regarder avec un projet : sortie 2.
@@ -127,6 +131,7 @@ import { readdirSync } from 'node:fs';
 import { COMPOSANTS } from '../src/parcours/diapason.js';
 import { ecrireSansCaptures } from './helpers/captures.js';
 import { ficheDe } from '../src/parcours/remise.js';
+import { sourcesEtrangeres } from '../src/lib/sources.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FIX = join(ROOT, 'fixtures', 'parcours');
@@ -1345,6 +1350,53 @@ test('EC32 les sorties du site fictif : aucun choix qui ne vise rien', () => {
     assert.deepEqual(e.orphelins, [], m);
     assert.doesNotMatch(faitsDuMoment(e, { sorties: join(FIX, m, 'sorties') }).join('\n'), /Orphelin/, m);
   }
+});
+
+test('EC33 une page d’un autre hôte, jouée avec les sources du site fictif : le chat le dit et nomme la commande du dossier neutre', async () => {
+  const SOURCES = join(ROOT, 'fixtures', 'marque-demo', 'sources.json');
+  const config = JSON.parse(readFileSync(SOURCES, 'utf8'));
+  /** La mesure d'une page, avec les sources du site fictif. @param {{ root?: string }} o @param {string} chemin */
+  const mesurer = async (o, chemin) => {
+    const srv = await startFixtureServers(o);
+    const sortie = mkdtempSync(join(tmpdir(), 'ds-lab-autre-hote-'));
+    try {
+      const [r] = await runAudit({ addresses: [`${srv.origin}${chemin}`], outRoot: sortie, sourcesPath: SOURCES, states: false, waitMs: 0 });
+      return JSON.parse(readFileSync(join(/** @type {string} */ (r.dir), 'audit.json'), 'utf8'));
+    } finally {
+      await srv.close();
+      rmSync(sortie, { recursive: true });
+    }
+  };
+  // Un autre site : aucune règle ne reconnaît sa feuille, le bandeau fictif déclaré n'est sur aucune page.
+  const autre = await mesurer({ root: join(ROOT, 'fixtures', 'autre-hote') }, '/index.html');
+  assert.deepEqual(sourcesEtrangeres(config, autre), { feuilles: true, tiers: true });
+  // Son propre bandeau, que rien n'écarte, entre dans la mesure : sa couleur est relevée.
+  assert.ok('#e8b34b' in autre.rendered.families.colors.values, Object.keys(autre.rendered.families.colors.values).join(' '));
+  // Le site fictif, avec ses sources : rien à dire.
+  const fictif = await mesurer({}, '/desordre/carte.html');
+  assert.deepEqual(sourcesEtrangeres(config, fictif), { feuilles: false, tiers: false });
+
+  // Dans le parcours : la mesure faite, les faits de la dette le disent, en une ligne.
+  const d = copie('constat');
+  const f = join(d, 'projet.json');
+  writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), sources: SOURCES }));
+  const fa = join(d, 'sorties/audit/orbe/127.0.0.1_4173/2026-11-24T1330/audit.json');
+  const extrait = JSON.parse(readFileSync(fa, 'utf8'));
+  /** @param {any} mesure */
+  const faitsAvec = (mesure) => {
+    writeFileSync(fa, JSON.stringify(mesure ? { ...extrait, declared: { ...extrait.declared, sheets: mesure.declared.sheets }, rendered: { ...extrait.rendered, thirdParty: mesure.rendered.thirdParty } } : extrait));
+    const e = calculerEtat(lireProjet(f), { base: d });
+    assert.equal(e.moment, 'dette');
+    return faitsDuMoment(e, { sorties: join(d, 'sorties') });
+  };
+  const l = faitsAvec(autre);
+  assert.ok(
+    l.includes('  Sources : les réglages de ce dossier ne sont pas ceux de ce site : aucune de ses feuilles n’est reconnue, et aucun élément tiers déclaré n’est sur ses pages ; le dire en une phrase, avec la commande qui pose un dossier neutre : npm run projet'),
+    l.join('\n'),
+  );
+  // Le site fictif, et une mesure qui ne porte ni feuilles ni éléments tiers : aucune ligne.
+  assert.doesNotMatch(faitsAvec(fictif).join('\n'), /Sources :/);
+  assert.doesNotMatch(faitsAvec(null).join('\n'), /Sources :/);
 });
 
 test('EC27 aucun fait d’un autre moment : après « Comparer mon site », ni la marque acceptée ni sa planche ; jamais « 0 min »', () => {

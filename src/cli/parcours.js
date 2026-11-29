@@ -17,6 +17,8 @@
  * --regarder, sans projet, regarde le site sans le montrer : la page donnée et celles du même site vers lesquelles elle
  * mène, dans le Chromium du clone, sans fenêtre ; une ligne par page, son titre et ses composants comptés ; un site qui
  * ne répond pas sort en 1.
+ * Dans un dossier de jeu, un projet écrit pour une autre adresse que son site fictif est refusé dès qu'il est lu (D107) :
+ * une ligne qui nomme la commande du dossier neutre, sortie 1 ; servi, l'écran le dit à la place du parcours.
  * Sortie 0 ; 2 sur un projet illisible ou une sortie illisible (D18). Une sortie absente n'est pas une panne : c'est un état.
  */
 import { existsSync, writeFileSync } from 'node:fs';
@@ -30,7 +32,8 @@ import { ecranDeLancement, dessinDeVignette } from '../parcours/ecrans.js';
 import { faitsDuMoment } from '../parcours/faits.js';
 import { servir } from '../parcours/serveur.js';
 import { ajouterPage, choisirCouleur, composantsVus, confirmerMarque, copierMessage, detteVue, echangerAccent, fondationsVues, retirerPage, rouvrirRevue, validerPages, validerRendu, vignettes } from '../parcours/pages.js';
-import { ecranDesFiches, ecranDuGuide } from '../parcours/ecrans.js';
+import { ecranDesFiches, ecranDuGuide, ecranDuMauvaisDossier } from '../parcours/ecrans.js';
+import { refusDuDossier } from '../parcours/jeu.js';
 import { feuillesEnDirect, ficheDe, guide, pageEnDirect } from '../parcours/remise.js';
 import { COMPOSANTS } from '../parcours/diapason.js';
 import { lignesDuRegard, regarderSite } from '../parcours/regarder.js';
@@ -90,6 +93,15 @@ await lancer('parcours', async () => {
     throw new Error(`--passer : un de ${Object.keys(PASSAGES).join(', ')} (usage : ${USAGE})`);
   if (values.site !== undefined && !values['ajouter-page'] && !values['retirer-page']) throw new Error(`--site ne s'emploie qu'avec --ajouter-page ou --retirer-page (usage : ${USAGE})`);
   const fichier = positionals[0];
+  // Le dossier de jeu ne joue que son site (D107) : une autre adresse est refusée dès que le projet est lu, avant tout
+  // geste. Servi, l'écran le dit à la place du parcours.
+  /** @returns {string | null} */
+  const refus = () => (existsSync(fichier) ? refusDuDossier(lireProjet(fichier)) : null);
+  const refuse = refus();
+  if (refuse && !values.servir) {
+    console.log(refuse);
+    return 1;
+  }
   /** Les faits du moment, précédés d'une ligne vide. @param {{ etat: import('../parcours/etat.js').Etat, projet: { sorties: string } }} r */
   const chat = (r) => {
     const l = faitsDuMoment(r.etat, { sorties: r.projet.sorties });
@@ -125,7 +137,7 @@ await lancer('parcours', async () => {
 
   // Avant le projet, seul --servir a un sens : il sert le lancement.
   const avant = !existsSync(fichier);
-  const premier = avant && values.servir ? null : ecrire();
+  const premier = (avant && values.servir) || refuse ? null : ecrire();
   if (!values.servir && premier) {
     for (const l of [...lignesTerminal(premier.etat, { page: premier.page }), ...chat(premier)]) console.log(l);
     return 0;
@@ -133,7 +145,11 @@ await lancer('parcours', async () => {
   const v = vignettes();
   const s = await servir(
     {
-      page: (q) => (existsSync(fichier) ? ecrire(q).html : ecranDeLancement()),
+      page: (q) => {
+        if (!existsSync(fichier)) return ecranDeLancement();
+        const r = refus();
+        return r ? ecranDuMauvaisDossier(r) : ecrire(q).html;
+      },
       sorties: () => lireProjet(fichier).sorties,
       marques: () => Object.fromEntries(lireProjet(fichier).sites.filter((x) => x.dossierMarque).map((x) => [x.id, /** @type {string} */ (x.dossierMarque)])),
       vignette: (site, chemin) =>
@@ -185,6 +201,7 @@ await lancer('parcours', async () => {
     values.port === undefined ? { port: 4311, libre: true } : { port: Number(values.port) },
   );
   if (premier) for (const l of [...lignesTerminal(premier.etat, { page: premier.page, adresse: s.adresse }), ...chat(premier)]) console.log(l);
+  else if (refuse) console.log(`${refuse} L’écran le dit, sur ${s.adresse}.`);
   else console.log(`Lancement servi sur ${s.adresse} ; le projet n'existe pas encore (${fichier}) : l'écran des pages paraît dès qu'il est écrit.`);
   console.log('Ctrl+C pour arrêter.');
   // Le Chromium des vignettes se ferme avec le serveur, sur Ctrl+C comme sur un arrêt demandé.

@@ -11,6 +11,7 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, s
 import { basename, join, relative, resolve } from 'node:path';
 import { lireAvancement } from '../lib/avancement.js';
 import { lireJson } from '../lib/fichiers.js';
+import { sourcesEtrangeres } from '../lib/sources.js';
 import { deNom, liste } from '../lib/format.js';
 import { compterDecisions, decisionKeysOrphelines } from '../reduce/propose.js';
 import { RESOLVER } from '../tokens/resolver.js';
@@ -103,10 +104,11 @@ function pagesValidees(sorties) {
  *   courante: Etape, moment: 'pages' | 'mesure' | 'dette' | 'marque' | 'jetons' | 'fondations' | 'composants' | 'avant-apres' | 'ecran' | 'sans-ecran' | 'remise', dette: Dette | null,
  *   marque: { site: Site, lecture: import('./marque.js').Lecture, choix: import('./marque.js').Choix, apercu: import('./marque.js').Apercu, planche: string | null } | null, ecran: (Ecran & { etape: CleEtape, precedente: boolean }) | null,
  *   fondations: Fondations | null, composants: Composants | null, avantApres: AvantApres | null, remise: import('./remise.js').Remise | null, phrase: string | null, bilan: Bilan | null, chiffres: Chiffres, voisin: string | null, livraison: Livraison | null,
- *   revoir: Revu[], revue: string | null, mesure: Mesure | null, preparation: Ligne[] | null, attente: string[], orphelins: string[], comparaison: boolean }} Etat  revoir : les écrans faits qui se revoient ; revue : l'adresse de la revue ;
+ *   revoir: Revu[], revue: string | null, mesure: Mesure | null, preparation: Ligne[] | null, attente: string[], orphelins: string[], comparaison: boolean, sources: string | null }} Etat  revoir : les écrans faits qui se revoient ; revue : l'adresse de la revue ;
  *   mesure : où en est la mesure, au moment de la mesure ; preparation : où en est l'écriture des tokens, au moment des jetons (D93) ;
  *   attente : chaque décision qui reste à prendre, par son nom ; orphelins : chaque choix exporté qui ne vise plus rien, avec ce
- *   qu'il était ; comparaison : « Comparer mon site » est passé, la comparaison des pages n'a encore rien écrit (D105)
+ *   qu'il était ; comparaison : « Comparer mon site » est passé, la comparaison des pages n'a encore rien écrit (D105) ;
+ *   sources : au moment de la dette, des sources qui ne sont pas celles du site mesuré, dites en une phrase (D107)
  * @typedef {{ nom: string, detail: string, etat: string }} Ligne  une ligne de « Où j'en suis » : Mesurée, En cours, À faire, Pas mesurée ; Fait, Pas fait
  * @typedef {{ sites: { id: string, nom: string, pages: Ligne[], composants: Ligne }[], arret: string | null }} Mesure  arret : la mesure
  *   arrêtée, dite en une phrase : un relevé pas fait, sans constat (D104)
@@ -564,6 +566,23 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
     };
   };
   let dette = enDette ? detteDuSite() : null;
+  // Des sources qui ne sont pas celles du site mesuré (D107) : jugées sur sa mesure, dites au moment de la dette.
+  /** @returns {string | null} */
+  const sourcesDites = () => {
+    const s = premierEcran?.site ?? premier;
+    const a = plusRecent(join(sorties, 'audit', s.id, s.hote));
+    const fa = a && join(a.chemin, 'audit.json');
+    if (!projet.sources || !existsSync(projet.sources) || !fa || !existsSync(fa)) return null;
+    const x = sourcesEtrangeres(lireJson(projet.sources), lireJson(fa));
+    return x.feuilles && x.tiers
+      ? 'les réglages de ce dossier ne sont pas ceux de ce site : aucune de ses feuilles n’est reconnue, et aucun élément tiers déclaré n’est sur ses pages'
+      : x.feuilles
+        ? 'les sources de ce dossier ne reconnaissent aucune feuille de ce site'
+        : x.tiers
+          ? 'aucun élément tiers déclaré dans ce dossier n’est sur les pages de ce site : un bandeau, s’il y en a un, entre dans la mesure'
+          : null;
+  };
+  const sourcesAutres = enDette ? sourcesDites() : null;
   // La marque (D80) : la dette vue, le premier site sans entrée de marque la choisit à l'écran, lue dans la mesure.
   /** La marque d'un site, lue dans sa mesure, avec le choix fait à l'écran. @param {Site} s @returns {Etat['marque']} */
   const marqueDu = (s) => {
@@ -867,6 +886,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
     attente,
     orphelins,
     comparaison,
+    sources: sourcesAutres,
     dette,
     marque,
     fondations,

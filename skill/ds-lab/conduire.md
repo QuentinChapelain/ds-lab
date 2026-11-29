@@ -114,6 +114,10 @@ Lancer depuis le clone `cd "$DS_LAB" && npm run parcours -- <chemin du projet> -
 
 Sous ses lignes, `parcours` écrit les faits du moment : ce qui vient d'être fait, le chiffre du moment, l'écran, ce qui vient ensuite, qui a la main, ce qui n'est pas arrivé, ce qui revient au développeur, les choix reportés, le temps écoulé. Ce sont des faits, pas des messages : l'IA les dit avec ses mots, dans la voix, sans les recopier. Sans fait nouveau, rien à dire : enchaîner.
 
+Si `parcours` répond par une seule ligne, « Ce dossier est celui de la démonstration… », le projet est refusé : ce dossier ne joue que son site fictif. Le dire à l'humain en une phrase, avec la commande qui pose un dossier neutre (`npm run projet -- <dossier>`), et s'arrêter : ne pas changer l'adresse, ni retirer les réglages du dossier pour passer.
+
+« Sources », au moment de la dette, dit que les réglages du dossier ne sont pas ceux du site mesuré : aucune de ses feuilles n'est reconnue, ou aucun élément tiers déclaré n'est sur ses pages. Le dire une fois, en une phrase, avec la même commande ; l'humain décide de continuer ou de repartir d'un dossier neutre.
+
 Un fait n'est écrit que s'il est vrai à ce moment. « Reste » nomme les décisions à prendre (trois au plus, puis leur compte) : dire celle qui reste par son nom, jamais « une décision » tout court. « Orphelin » dit un choix exporté qui ne correspond à rien sur les pages lues, avec ce qu'il était : le dire une fois, en une phrase, sans le réparer seul, et sans supposer pourquoi. Le temps écoulé n'est écrit qu'une fois qu'il se mesure : ne jamais dire « 0 min ».
 
 ## La mesure et la dette

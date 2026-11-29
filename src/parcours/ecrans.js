@@ -413,6 +413,22 @@ export function ecranDeLancement(e) {
 }
 
 /**
+ * Le mauvais dossier (D107) : un projet écrit dans le dossier de jeu pour une autre adresse que son site. L'écran dit
+ * le refus et la commande du dossier neutre, rien d'autre ; il se recharge seul, pour le projet corrigé.
+ * @param {string} phrase  le refus, tel que la commande le dit
+ */
+export function ecranDuMauvaisDossier(phrase) {
+  return gabarit({
+    titre: 'Ce dossier ne joue que le site de la démonstration',
+    onglet: 'Le parcours',
+    phrase,
+    fil: filHtml({ ici: -1, ecran: '', revoir: [], depart: '/' }),
+    corps: '',
+    rafraichir: true,
+  });
+}
+
+/**
  * « Où j'en suis » (D93) : une ligne par chose en cours de préparation, son nom, ce qu'elle est, son état.
  * @param {import('./etat.js').Ligne[]} lignes @param {string} [titre]  le nom d'un site, quand il y en a plusieurs
  */

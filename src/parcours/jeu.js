@@ -15,6 +15,25 @@ export const MARQUE_JEU = '.dossier-de-jeu';
 /** La marque d'un dossier de projet, la même garde. */
 export const MARQUE_PROJET = '.dossier-de-projet';
 
+/** L'adresse du site fictif du dossier de jeu (`fixtures/jeu/site.mjs`), et son autre nom sur le même poste. */
+const SITE_DU_JEU = 'http://127.0.0.1:4173';
+const SITES_DU_JEU = [SITE_DU_JEU, 'http://localhost:4173'];
+
+/**
+ * Le dossier de jeu ne joue que son site (D107) : sa cible, ses sources et son guide sont ceux du site fictif. Un projet
+ * écrit dans ce dossier pour une autre adresse est refusé dès qu'il est lu, en une phrase qui nomme la commande du
+ * dossier neutre. Null dans tout autre dossier, et pour le site fictif.
+ * @param {import('./projet.js').Projet} projet
+ * @returns {string | null}
+ */
+export function refusDuDossier(projet) {
+  if (!existsSync(join(projet.dossier, MARQUE_JEU))) return null;
+  const autre = projet.sites.find((s) => !SITES_DU_JEU.includes(s.origine));
+  return autre
+    ? `Ce dossier est celui de la démonstration : il ne joue que son site fictif (${SITE_DU_JEU}), et ses réglages sont ceux de ce site. Pour ${autre.origine}, pose un dossier neutre : npm run projet -- <dossier>, puis reprends le parcours depuis ce dossier.`
+    : null;
+}
+
 /** Les dossiers du système, derrière le Node du clone. */
 const SYSTEME = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
 

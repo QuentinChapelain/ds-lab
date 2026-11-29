@@ -100,6 +100,8 @@ export function faitsDuMoment(e, { sorties }) {
           ['Fait', 'la mesure des pages'],
           ['Chiffre', e.chiffres.valeurs !== null ? nombre(e.chiffres.valeurs, 'valeur différente affichée', 'valeurs différentes affichées') : e.chiffres.versions === null ? null : nombre(e.chiffres.versions, 'version de composant', 'versions de composants')],
           ['Écran', 'la dette'],
+          // Des sources qui ne sont pas celles de ce site (D107) : dit une fois, avec la commande du dossier neutre.
+          ['Sources', e.sources ? `${e.sources} ; le dire en une phrase, avec la commande qui pose un dossier neutre : npm run projet` : null],
           ['Ensuite', boite('ce chiffre, la dette est à droite', 'Définir ma marque', '--passer dette')],
         );
         break;

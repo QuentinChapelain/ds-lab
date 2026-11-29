@@ -8,6 +8,10 @@
  *   JE2 remis à son départ : le projet et les sorties effacés, les permissions déjà accordées gardées
  *   JE3 refus : un dossier non vide sans la marque d'un dossier de jeu, ou un dossier dans le clone, n'est pas touché ;
  *       la commande sort en 2
+ *   JE4 le dossier de jeu ne joue que son site (D107) : avec une autre adresse, parcours refuse dès qu'il lit le
+ *       projet, en une ligne qui nomme la commande du dossier neutre, sortie 1, sans écrire la page ni faire un
+ *       passage ; l'écran servi le dit aussi ; l'adresse du site fictif passe ; un dossier neutre joue toute adresse ;
+ *       un piège écrit avant le correctif
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +20,9 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MARQUE_JEU, poserJeu } from '../src/parcours/jeu.js';
+import { MARQUE_JEU, poserJeu, poserProjet, refusDuDossier } from '../src/parcours/jeu.js';
+import { lireProjet } from '../src/parcours/projet.js';
+import { ecranDuMauvaisDossier } from '../src/parcours/ecrans.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const vide = () => join(realpathSync(mkdtempSync(join(tmpdir(), 'ds-lab-jeu-'))), 'jeu');
@@ -73,4 +79,42 @@ test('JE3 refus : dossier non vide sans marque, ou dans le clone ; sortie 2', ()
   const r = spawnSync(process.execPath, [join(ROOT, 'src/cli/jeu.js'), d], { encoding: 'utf8' });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /^jeu : /);
+});
+
+test('JE4 le dossier de jeu ne joue que son site : une autre adresse est refusée dès que parcours lit le projet', () => {
+  const d = vide();
+  poserJeu(d, { depot: ROOT });
+  const f = join(d, 'projet.json');
+  /** @param {string} dossier @param {string} url @param {boolean} [sources] */
+  const ecrire = (dossier, url, sources = true) =>
+    writeFileSync(join(dossier, 'projet.json'), JSON.stringify({ product: 'Un produit', sites: [{ id: 'site', url, pages: ['/'] }], target: 'cible.json', ...(sources ? { sources: 'sources.json' } : {}), outputs: 'sorties' }));
+  /** @param {string} fichier @param {string[]} args */
+  const parcours = (fichier, ...args) => spawnSync(process.execPath, [join(ROOT, 'src/cli/parcours.js'), fichier, ...args], { encoding: 'utf8' });
+  const phrase = 'Ce dossier est celui de la démonstration : il ne joue que son site fictif (http://127.0.0.1:4173), et ses réglages sont ceux de ce site. Pour https://exemple.test, pose un dossier neutre : npm run projet -- <dossier>, puis reprends le parcours depuis ce dossier.';
+  ecrire(d, 'https://exemple.test/accueil');
+  assert.equal(refusDuDossier(lireProjet(f)), phrase);
+  // La commande : une ligne, sortie 1, rien d'écrit.
+  const r = parcours(f);
+  assert.deepEqual([r.status, r.stdout], [1, `${phrase}\n`]);
+  assert.ok(!existsSync(join(d, 'parcours.html')));
+  // Un passage est refusé de même : les pages ne se choisissent pas pour rien.
+  const p = parcours(f, '--passer', 'pages');
+  assert.deepEqual([p.status, p.stdout], [1, `${phrase}\n`]);
+  assert.ok(!existsSync(join(d, 'sorties', 'pages.json')));
+  // L'écran servi le dit, sans formulaire.
+  const h = ecranDuMauvaisDossier(phrase);
+  assert.ok(h.includes('Pour https://exemple.test, pose un dossier neutre : npm run projet -- &lt;dossier&gt;'), h);
+  assert.doesNotMatch(h, /<form|<script|\sstyle="/);
+  // Le site fictif passe, par son adresse ou par localhost.
+  for (const url of ['http://127.0.0.1:4173', 'http://localhost:4173/desordre/carte.html']) {
+    ecrire(d, url);
+    assert.equal(refusDuDossier(lireProjet(f)), null, url);
+  }
+  assert.equal(parcours(f).status, 0);
+  // Un dossier neutre joue toute adresse.
+  const n = vide();
+  poserProjet(n, { depot: ROOT });
+  ecrire(n, 'https://exemple.test/accueil', false);
+  assert.equal(refusDuDossier(lireProjet(join(n, 'projet.json'))), null);
+  assert.equal(parcours(join(n, 'projet.json')).status, 0);
 });
