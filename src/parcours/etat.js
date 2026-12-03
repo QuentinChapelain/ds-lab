@@ -51,7 +51,7 @@ export const AVANCEMENT = 'avancement.json';
  * de liens ne sont pas classés (D110) : 5 minutes, choisies par Quentin. La fin de la mesure est la dernière écriture
  * du fichier d'avancement, que le classement ne touche jamais. Passé ce temps, l'écran reste immobile.
  */
-export const ATTENTE_DU_CLASSEMENT = 5 * 60 * 1000;
+const ATTENTE_DU_CLASSEMENT = 5 * 60 * 1000;
 
 /** Le rendu validé (D86) : écrit à « Valider mon rendu », dans le chat (D92), avec la vérification regardée, dans les sorties. */
 export const RENDU_VALIDE = 'avant-apres.json';
