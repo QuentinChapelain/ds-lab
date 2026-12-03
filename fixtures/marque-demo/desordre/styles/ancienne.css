@@ -95,6 +95,12 @@ body {
   font-weight: 700;
 }
 
+/* Le panneau des autres filtres, replié : ses listes ne s'affichent pas dans cet état. */
+.filtres-plus {
+  max-height: 0;
+  overflow: hidden;
+}
+
 .recherche {
   width: 240px;
   padding: 5px 8px;

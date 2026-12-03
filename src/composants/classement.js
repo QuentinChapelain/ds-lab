@@ -1,0 +1,178 @@
+// @ts-check
+/**
+ * Le classement des boutons et des liens (D110) : ce que les règles du relevé ne savent pas distinguer (une pagination,
+ * un filtre, un bouton d'action) est classé une fois par l'IA du chat, puis corrigé, s'il le faut, par l'humain. Un
+ * fichier facultatif, `classement.json`, dans le dossier de la partie, hors des sorties ; l'outil n'appelle jamais une IA :
+ * le fichier est une donnée d'entrée, écrite entre deux commandes par `npm run classer`, lue par le constat comme les
+ * décisions du designer.
+ *   groupes : [{ type, par, motif, date }]  un groupe regardé, où l'on ne voit qu'un seul composant ; type : sa clé par
+ *             la règle (« bouton avec texte ») ;
+ *   pieces  : [{ piece: { version, nom, chemin }, composant, par, motif, date }]  une pièce classée, par son identité
+ *             stable : sa version par la règle, son nom calculé, son chemin ; composant : un nom de la table
+ *             (`COMPOSANTS_CLASSABLES`), ou null quand il n'est pas reconnu (l'IA ne force jamais) ;
+ *   par     : « ia » ou « designer ». Pour une même pièce ou un même groupe, l'entrée du designer gagne toujours.
+ * Un fichier mal formé est une panne : son message nomme la ligne. Une pièce absente du relevé n'est pas appliquée.
+ */
+import { lireJson } from '../lib/fichiers.js';
+import { TEXTES } from '../report/textes.js';
+import { TYPES_DE_STRUCTURE, nomDeVersion } from './pieces.js';
+
+/**
+ * @typedef {'ia' | 'designer'} Par
+ * @typedef {{ version: string, nom: string, chemin: string }} IdentitePiece
+ * @typedef {{ type: string, par: Par, motif: string, date: string }} GroupeVu
+ * @typedef {{ piece: IdentitePiece, composant: string | null, par: Par, motif: string, date: string }} PieceClassee
+ * @typedef {{ groupes: GroupeVu[], pieces: PieceClassee[] }} Classement
+ */
+
+/** Les groupes envoyés au classement : tous les boutons et tous les liens, par leur type selon la règle. */
+export const TYPES_A_CLASSER = ['bouton avec texte', 'lien', ...TYPES_DE_STRUCTURE.filter((t) => t !== 'bouton avec texte')];
+
+/**
+ * Les composants que le classement peut nommer, par leur nom du métier : ceux de la table `noms` qu'un bouton ou un lien
+ * peut être. La clé française est celle de la table.
+ */
+export const COMPOSANTS_CLASSABLES = /** @type {Record<string, string>} */ (
+  Object.fromEntries(
+    [...TYPES_A_CLASSER, 'pagination', 'puce de filtre', 'onglet', 'élément de menu', 'lien de navigation', 'fil d’ariane'].map((cle) => [
+      /** @type {Record<string, string>} */ (TEXTES.noms)[cle],
+      cle,
+    ]),
+  )
+);
+
+const CLES = new Set(['$comment', 'groupes', 'pieces']);
+
+/** @param {unknown} s */
+const texte = (s) => typeof s === 'string' && s.trim() !== '';
+
+/** L'identité d'une pièce, en une clé. @param {IdentitePiece} p */
+export const cleIdentite = (p) => JSON.stringify([p.version, p.nom, p.chemin]);
+
+/**
+ * Classement validé ; une erreur d'une ligne nomme le fichier et la ligne fautive.
+ * @param {unknown} brut @param {string} [nom]
+ * @returns {Classement}
+ */
+export function validerClassement(brut, nom = 'classement') {
+  const err = (/** @type {string} */ m) => new Error(`${nom} : ${m}`);
+  if (!brut || typeof brut !== 'object' || Array.isArray(brut)) throw err('un objet est attendu, avec « groupes » et « pieces »');
+  const d = /** @type {Record<string, unknown>} */ (brut);
+  for (const k of Object.keys(d)) if (!CLES.has(k)) throw err(`clé inconnue « ${k} » (groupes, pieces)`);
+  const groupes = d.groupes ?? [];
+  const pieces = d.pieces ?? [];
+  if (!Array.isArray(groupes)) throw err('« groupes » doit être une liste');
+  if (!Array.isArray(pieces)) throw err('« pieces » doit être une liste');
+  /** @param {any} x @param {string} ligne */
+  const commun = (x, ligne) => {
+    if (x.par !== 'ia' && x.par !== 'designer') throw err(`${ligne} : par « ${x.par} » inconnu (ia, designer)`);
+    if (!texte(x.motif)) throw err(`${ligne} : « motif » est attendu, en une phrase`);
+    if (typeof x.date !== 'string') throw err(`${ligne} : « date » est attendue`);
+  };
+  /** @type {Set<string>} */
+  const vus = new Set();
+  groupes.forEach((/** @type {any} */ g, i) => {
+    const ligne = `groupes, ligne ${i + 1}`;
+    if (!g || !TYPES_A_CLASSER.includes(g.type)) throw err(`${ligne} : type « ${g?.type} » hors des boutons et des liens`);
+    commun(g, ligne);
+    const k = `${g.type}|${g.par}`;
+    if (vus.has(k)) throw err(`${ligne} : deux entrées « ${g.par} » pour le groupe « ${g.type} »`);
+    vus.add(k);
+  });
+  pieces.forEach((/** @type {any} */ p, i) => {
+    const ligne = `pieces, ligne ${i + 1}`;
+    const id = p?.piece;
+    if (!id || !texte(id.version) || typeof id.nom !== 'string' || !texte(id.chemin)) throw err(`${ligne} : « piece » est attendue (version, nom, chemin)`);
+    if (p.composant !== null && !Object.hasOwn(COMPOSANTS_CLASSABLES, p.composant))
+      throw err(`${ligne} : composant « ${p.composant} » hors de la table (${Object.keys(COMPOSANTS_CLASSABLES).join(', ')}), ou null s'il n'est pas reconnu`);
+    commun(p, ligne);
+    const k = `${cleIdentite(id)}|${p.par}`;
+    if (vus.has(k)) throw err(`${ligne} : deux entrées « ${p.par} » pour la pièce « ${id.nom} »`);
+    vus.add(k);
+  });
+  return {
+    groupes: groupes.map((/** @type {any} */ g) => ({ type: g.type, par: g.par, motif: g.motif.trim(), date: g.date })),
+    pieces: pieces.map((/** @type {any} */ p) => ({ piece: { version: p.piece.version, nom: p.piece.nom, chemin: p.piece.chemin }, composant: p.composant, par: p.par, motif: p.motif.trim(), date: p.date })),
+  };
+}
+
+/** @param {string} chemin @returns {Classement} */
+export function lireClassement(chemin) {
+  return validerClassement(lireJson(chemin), chemin);
+}
+
+/**
+ * L'entrée qui décide pour une pièce : celle du designer, sinon celle de l'IA, sinon aucune.
+ * @param {Classement} c @param {IdentitePiece} id
+ * @returns {PieceClassee | null}
+ */
+export function entreeDe(c, id) {
+  const k = cleIdentite(id);
+  const l = c.pieces.filter((p) => cleIdentite(p.piece) === k);
+  return l.find((p) => p.par === 'designer') ?? l.find((p) => p.par === 'ia') ?? null;
+}
+
+/** L'entrée qui décide pour un groupe, de la même façon. @param {Classement} c @param {string} type */
+const groupeDe = (c, type) => c.groupes.find((g) => g.type === type && g.par === 'designer') ?? c.groupes.find((g) => g.type === type && g.par === 'ia') ?? null;
+
+/**
+ * @typedef {object} Classe  qui a classé une occurrence
+ * @property {'regle' | Par} par
+ * @property {string} [motif]
+ * @property {boolean} [inconnue]  l'entrée ne reconnaît pas la pièce : elle garde son type par la règle
+ */
+
+/**
+ * Applique le classement aux occurrences comptées : une pièce classée prend le type de son composant, et sa version
+ * suit ; chaque occurrence dit qui l'a classée.
+ * @template {import('./pieces.js').Occurrence} O
+ * @param {O[]} occ @param {Classement | undefined} c
+ * @returns {(O & { classe: Classe })[]}
+ */
+export function appliquerClassement(occ, c) {
+  return occ.map((o) => {
+    const e = c && TYPES_A_CLASSER.includes(o.type) ? entreeDe(c, { version: o.version, nom: o.nom, chemin: o.ligne.chemin }) : null;
+    if (!e) return { ...o, classe: { par: /** @type {const} */ ('regle') } };
+    if (e.composant === null) return { ...o, classe: { par: e.par, motif: e.motif, inconnue: true } };
+    const type = COMPOSANTS_CLASSABLES[e.composant];
+    return { ...o, type, version: nomDeVersion(type, o.origine), classe: { par: e.par, motif: e.motif } };
+  });
+}
+
+/**
+ * Ce que le constat dit du classement d'un type : combien d'emplois chacun a classés, les motifs (sans doublon), les
+ * pièces non reconnues, et le groupe regardé d'un seul tenant.
+ * @param {{ classe: Classe, nom: string }[]} occ  les occurrences comptées du type
+ * @param {Classement | undefined} c @param {string} type
+ */
+export function classementDuType(occ, c, type) {
+  /** @param {(o: { classe: Classe }) => boolean} f */
+  const n = (f) => occ.filter(f).length;
+  /** @type {{ par: Par, motif: string }[]} */
+  const motifs = [];
+  for (const o of occ)
+    if (o.classe.par !== 'regle' && !o.classe.inconnue && !motifs.some((m) => m.par === o.classe.par && m.motif === o.classe.motif))
+      motifs.push({ par: o.classe.par, motif: /** @type {string} */ (o.classe.motif) });
+  const inconnues = occ.filter((o) => o.classe.inconnue).map((o) => ({ nom: o.nom, par: /** @type {Par} */ (o.classe.par), motif: /** @type {string} */ (o.classe.motif) }));
+  const g = c ? groupeDe(c, type) : null;
+  return {
+    regle: n((o) => o.classe.par === 'regle' || !!o.classe.inconnue),
+    ia: n((o) => o.classe.par === 'ia' && !o.classe.inconnue),
+    designer: n((o) => o.classe.par === 'designer' && !o.classe.inconnue),
+    motifs,
+    inconnues,
+    groupe: g ? { par: g.par, motif: g.motif } : null,
+  };
+}
+
+/**
+ * Les groupes de boutons et de liens qui restent à regarder : leur type par la règle, sans entrée de groupe ni pièce
+ * classée.
+ * @param {{ type: string, version: string, nom: string, ligne: { chemin: string } }[]} occ  les occurrences comptées, types par la règle
+ * @param {Classement | undefined} c
+ * @returns {string[]}
+ */
+export function groupesAClasser(occ, c) {
+  const types = [...new Set(occ.map((o) => o.type).filter((t) => TYPES_A_CLASSER.includes(t)))];
+  return types.filter((t) => !(c && (groupeDe(c, t) || occ.some((o) => o.type === t && entreeDe(c, { version: o.version, nom: o.nom, chemin: o.ligne.chemin })))));
+}

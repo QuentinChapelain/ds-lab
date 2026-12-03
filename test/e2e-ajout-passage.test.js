@@ -17,7 +17,8 @@ import { reductionDesordre } from './helpers/ajout-desordre.js';
 reductionDesordre('passage', { targetPath: `${FIXTURE_DIR}cible.json`, decisionsPath: `${FIXTURE_DIR}decisions-passage-2c.json` }, (resultat) => {
   test('P6 passage : lignes sans jeton non arrivées, survol non vérifiable ; sortie 1', () => {
     const r = resultat();
-    const sansJeton = ['coul-08', 'coul-12', 'coul-13', 'coul-15', 'coul-18', 'coul-30', 'coul-31', 'coul-35', 'coul-37'];
+    // La bordure grise des filtres : la page de gestion porte aussi le panneau replié des autres filtres (D110).
+    const sansJeton = ['coul-06', 'coul-12', 'coul-13', 'coul-15', 'coul-18', 'coul-30', 'coul-31', 'coul-35', 'coul-37'];
     assert.deepEqual(pasArrivees(r), { ...Object.fromEntries(sansJeton.map((id) => [id, 'non arrivée'])), 'coul-26': 'non vérifiable (état)' });
     assert.equal(r.verdict.sortie, 1);
     for (const id of sansJeton) {

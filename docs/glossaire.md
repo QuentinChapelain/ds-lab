@@ -43,6 +43,8 @@
 | Signature | Une classe qui dit qu'une pièce vient d'un framework, dans une table de données (`config/signatures/`) |
 | Gabarit | Un élément présent à l'identique sur toutes les pages vues : montré une fois, hors des chiffres |
 | Bloc non identifié | Un bloc répété, sans rôle ni signature, que l'outil ne sait pas nommer ; le designer le laisse ou le rattache à un type |
+| Classement | Ce que l'IA du chat dit des boutons et des liens que les règles ne savent pas distinguer (une pagination, un filtre), un composant de la table des noms ou « je ne reconnais pas », avec son motif ; l'humain le corrige, et sa correction gagne (D110) |
+| Voisinage | Ce qui entoure un bouton ou un lien dans la page : son conteneur et le nom de ses voisins, relevés pour qui le classe (D110) |
 | Pages en désordre | Pages fictives écrites avec des défauts connus (`fixtures/marque-demo/desordre/`) |
 | Piège | Un défaut observé sur un vrai site, reproduit sur une page fictive et écrit avant elle, pour prouver qu'une règle le corrige |
 | Simulation | Les nouvelles valeurs posées dans le navigateur, le temps des captures |

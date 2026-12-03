@@ -19,6 +19,7 @@ import { stampOf, freeOutputDir } from '../report/json.js';
 import { ecrireConstat } from '../report/constat.js';
 import { construireConstat, aCapturer } from './constat.js';
 import { lireDecisions } from './decisions.js';
+import { lireClassement } from './classement.js';
 import { idDe, nommerFondues } from './pieces.js';
 
 /** Densité des captures : pixels de l'image par px CSS. */
@@ -54,7 +55,8 @@ const dateDe = (d) => stampOf(d).replace(/T(\d\d)(\d\d)$/, ' $1:$2');
  * @property {string[]} addresses
  * @property {string[]} [signatures]   tables de signatures (aucune : tout marche pareil, sans framework)
  * @property {string} [decisions]      fichier de décisions du designer
- * @property {string} [nom]            nom du site affiché dans le constat (sans lui : l'hôte)
+ * @property {string} [classement]     boutons et liens classés par l'IA ou par l'humain (D110)
+ * @property {string} [nom]           nom du site affiché dans le constat (sans lui : l'hôte)
  * @property {{ width: number, height: number }} [viewport]
  * @property {number} [waitMs]
  * @property {string} [storageState]
@@ -72,6 +74,7 @@ export async function runComposants(opts) {
   const { signatures = [], viewport = { width: 1366, height: 900 }, waitMs = DEFAULT_WAIT_MS, storageState, outRoot = 'local/composants', now = new Date(), log = () => {} } = opts;
   const tables = signatures.map(lireSignatures);
   const decisions = opts.decisions ? lireDecisions(opts.decisions) : undefined;
+  const classement = opts.classement ? lireClassement(opts.classement) : undefined;
   const urls = resolveAddresses(opts.addresses);
   const hotes = [...groupByHost(urls).keys()];
   if (hotes.length > 1) throw new Error(`une seule origine par constat (reçu ${hotes.join(', ')})`);
@@ -137,7 +140,7 @@ export async function runComposants(opts) {
       }
     }
     direRefusees(context, log);
-    const constat = construireConstat(brut, decisions, { nom: opts.nom });
+    const constat = construireConstat(brut, decisions, { nom: opts.nom, classement });
     const dir = await freeOutputDir(outRoot, hotes[0], stampOf(now));
     const fichiers = await ecrireConstat(dir, brut, constat, images);
     return { dir, fichiers, constat, tombees: pages.filter((p) => p.erreur).map((p) => `${p.adresse} (${p.erreur})`), imagesTombees: tombees.length };
@@ -147,10 +150,11 @@ export async function runComposants(opts) {
 }
 
 /**
- * Constat recalculé depuis un relevé écrit (releve.json et ses captures), sans navigateur, avec les décisions données.
- * @param {{ releve: string, decisions?: string, nom?: string, outRoot?: string, now?: Date }} opts
+ * Constat recalculé depuis un relevé écrit (releve.json et ses captures), sans navigateur, avec les décisions et le
+ * classement donnés.
+ * @param {{ releve: string, decisions?: string, classement?: string, nom?: string, outRoot?: string, now?: Date }} opts
  */
-export async function recalculer({ releve, decisions, nom, outRoot = 'local/composants', now = new Date() }) {
+export async function recalculer({ releve, decisions, classement, nom, outRoot = 'local/composants', now = new Date() }) {
   /** @type {import('./constat.js').ReleveFichier} */
   const brut = lireJson(join(releve, 'releve.json'));
   if (!brut || !Array.isArray(brut.lignes) || !Array.isArray(brut.pages) || typeof brut.site !== 'string') throw new Error(`${join(releve, 'releve.json')} : relevé illisible (lignes, pages, site attendus)`);
@@ -165,7 +169,7 @@ export async function recalculer({ releve, decisions, nom, outRoot = 'local/comp
       throw new Error(`${join(releve, chemin)} : capture absente du relevé`);
     }
   }
-  const constat = construireConstat(brut, d, { nom });
+  const constat = construireConstat(brut, d, { nom, classement: classement ? lireClassement(classement) : undefined });
   const dir = await freeOutputDir(outRoot, new URL(brut.site).host, stampOf(now));
   const fichiers = await ecrireConstat(dir, brut, constat, images);
   return { dir, fichiers, constat, tombees: brut.pages.filter((p) => p.erreur).map((p) => `${p.adresse} (${p.erreur})`), imagesTombees: brut.capturesTombees?.length ?? 0 };

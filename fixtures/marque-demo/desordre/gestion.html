@@ -37,6 +37,11 @@
       <button class="filtre" type="button">En attente</button>
       <button class="filtre" type="button">Annulées</button>
       <input class="recherche" type="text" value="Rue des Tanneurs" aria-label="Rechercher une commande">
+      <button class="filtre plus-de-filtres" type="button" aria-expanded="false" aria-controls="filtres-plus">Plus de filtres</button>
+    </div>
+    <div class="filtres-plus" id="filtres-plus">
+      <div class="liste" role="combobox" aria-expanded="false" aria-label="Boutique"><input class="recherche" type="text" readonly value="Toutes les boutiques" aria-label="Boutique"></div>
+      <div class="liste" role="combobox" aria-expanded="false" aria-label="Paiement"><input class="recherche" type="text" readonly value="Tous les paiements" aria-label="Paiement"></div>
     </div>
     <table class="tableau">
       <thead>

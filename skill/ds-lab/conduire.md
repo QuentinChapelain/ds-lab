@@ -137,6 +137,19 @@ Un fait n'est écrit que s'il est vrai à ce moment. « Reste » nomme les déci
 - La mesure lancée, l'écran de la mesure en cours paraît au rechargement : lancer la mesure que donne `parcours`, sans rien dire de plus qu'une phrase (« je mesure tes pages »).
 - La mesure faite, l'écran passe seul à la dette. Le résumé de la boîte porte le chiffre des faits ; ne rien redire de ce que l'écran montre. Puis le passage : « Définir ma marque ».
 
+## Classer les boutons et les liens
+
+Les règles rangent un bouton ou un lien par sa structure ; elles ne savent pas qu'un « 2 » est une page d'une pagination, ni que « Payées » est un filtre. C'est l'IA qui le voit, une fois, à la dette.
+
+- « Classer », dans les faits, nomme les groupes que personne n'a regardés. Avant la boîte, sans le dire : `cd "$DS_LAB" && npm run classer -- <chemin du projet>`. Il écrit chaque groupe, pièce par pièce : son nom, ses classes, son extrait, son endroit, son conteneur et ses voisins, et le chemin de son image, à regarder.
+- Pour chaque groupe, un geste, entre deux commandes, jamais pendant une mesure :
+  - les pièces qui sont un autre composant : `--pieces <id>,<id> --composant <nom> --motif "<phrase>"`, le nom pris dans la liste que donne la commande (Pagination, FilterChip, NavLink…) ;
+  - un groupe où l'on ne voit qu'un composant : `--groupe "<type>" --motif "<phrase>"` ;
+  - ce qu'on ne reconnaît pas : `--pieces <id> --inconnu --motif "<phrase>"`. Ne jamais forcer un nom.
+- Le motif dit ce qu'on a vu, en une phrase, avec les mots de la page (« 1, 2, 3 et Suivante côte à côte dans la navigation Pages, la page courante marquée »). Chaque geste refait le constat ; recharger l'écran à la fin : chaque ligne dit qui a classé, la règle, l'IA ou l'humain.
+- Dans le résumé de la boîte, une demi-phrase : j'ai rangé ce que les règles ne savaient pas distinguer, c'est marqué à droite, et une correction se dit dans le chat.
+- Une correction tapée à tout moment (« les filtres sont des boutons », « ça c'est une pagination ») : le même geste, avec `--par designer`, sur les pièces qu'elle vise ; puis recharger l'écran, sans rien dire de plus qu'une phrase. Sa correction gagne toujours : l'IA ne la réécrit jamais, et une nouvelle mesure de la partie la retrouve.
+
 ## La marque
 
 Après « Définir ma marque », l'écran passe à la marque au rechargement : ne rien ouvrir d'autre, ni la page des composants, ni le site.

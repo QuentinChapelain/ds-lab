@@ -74,7 +74,7 @@ Chaque discussion porte le nom de sa partie (« démo · 03/12 n°01 »). Pour f
 
 | Temps | Ce que tu vois | Ce que tu fais |
 |---|---|---|
-| **Mesurer** | Les pages retenues sur ton site, puis ta dette : combien de couleurs, de tailles, d'espacements, d'arrondis et de versions de chaque composant | Tu gardes ou changes les pages |
+| **Mesurer** | Les pages retenues sur ton site, puis ta dette : combien de couleurs, de tailles, d'espacements, d'arrondis et de versions de chaque composant ; ce que les règles ne savent pas distinguer (une pagination, un filtre) est classé par l'IA, et l'écran le dit | Tu gardes ou changes les pages ; tu corriges un classement d'une phrase |
 | **Décider** | Ta marque lue sur tes pages, tes fondations, puis les cas qu'aucune règle ne tranche, montrés sur tes écrans | Tu confirmes ta marque, tu tranches ces cas |
 | **Vérifier** | Chaque page avant et après, au même endroit, et ce qui n'est pas arrivé | Tu valides le rendu |
 | **Remettre** | Le bilan, et le dossier prêt | Tu donnes le dossier à ton développeur |

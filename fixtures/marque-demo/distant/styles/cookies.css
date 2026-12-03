@@ -1,7 +1,12 @@
 /* Bandeau de cookies d'un prestataire fictif, servi depuis une autre origine.
    Déclaré tiers (thirdParty) dans fixtures/marque-demo/sources.json : ses
-   valeurs ne doivent apparaître ni dans le rendu ni dans la table. */
+   valeurs ne doivent apparaître ni dans le rendu ni dans la table. Fixé en bas
+   de l'écran, comme sur un vrai site : il couvre ce qui passe dessous. */
 .tiers-cookies {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: center;

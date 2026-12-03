@@ -43,6 +43,10 @@ const ROLES = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'listbox', 
  * @property {Affichage} [affichage]           pièce : ce que le navigateur en montre (D109) ; absent d'un relevé d'avant
  * @property {{ texte: boolean, icone: boolean, menu: boolean, dansLeTexte: boolean, carte: boolean, surface: boolean }} [structure]
  *   bouton ou lien : sa structure (D109) ; texte vu hors des icônes, icône, ouvre un menu, dans une phrase, carte, surface propre
+ * @property {{ conteneur: string, voisins: string[] }} [voisinage]
+ *   bouton ou lien : ce qui l'entoure (D110), pour qui le classe ; le plus proche ancêtre qui contient un autre bouton ou
+ *   lien, dit par sa balise, sa première classe, son rôle et son nom (`nav.pagination aria-label="Pages"`), et les noms
+ *   des autres boutons et liens qu'il contient, dans l'ordre de la page
  *
  * @typedef {object} Affichage
  * @property {'vue' | 'a-confirmer' | 'non-affichee' | 'ecartee' | 'fondue'} etat
@@ -259,6 +263,27 @@ function releverDansLaPage({ pieces, roles }) {
 
   const tous = [...body.querySelectorAll('*')];
   const aRole = tous.filter((el) => ax.has(el) && ROLES.has(/** @type {any} */ (ax.get(el)).role) && visible(el));
+
+  // Ce qui entoure un bouton ou un lien (D110) : lu dans la page, pour qui le classe ; aucune règle n'en décide.
+  const actionnables = aRole.filter((el) => /^(button|link)$/.test(/** @type {any} */ (ax.get(el)).role));
+  /** Au plus tant de voisins nommés, chacun en 40 caractères au plus. */
+  const VOISINS = 12;
+  /** Balise, première classe, rôle et nom d'un conteneur. @param {Element} a */
+  const conteneurDit = (a) => {
+    const c = a.classList[0];
+    const role = a.getAttribute('role');
+    const nom = (a.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    return `${a.tagName.toLowerCase()}${c ? `.${c}` : ''}${role ? ` role="${role}"` : ''}${nom ? ` aria-label="${nom}"` : ''}`;
+  };
+  /** @param {Element} el */
+  const voisinage = (el) => {
+    for (let a = el.parentElement; a && a !== body; a = a.parentElement) {
+      const autres = actionnables.filter((x) => x !== el && !x.contains(el) && !el.contains(x) && a.contains(x));
+      if (autres.length)
+        return { conteneur: conteneurDit(a), voisins: autres.slice(0, VOISINS).map((x) => String(/** @type {any} */ (ax.get(x)).nom ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)) };
+    }
+    return { conteneur: '', voisins: [] };
+  };
   // Limite d'une pièce : le premier ancêtre qui contient un autre élément d'un rôle relevé, ou une pièce sans rôle.
   /** @type {Map<Element, number>} */
   const compte = new Map();
@@ -315,7 +340,7 @@ function releverDansLaPage({ pieces, roles }) {
       role: a.role,
       nom: a.nom,
       texte: texteVisible(el),
-      ...(a.role === 'button' || a.role === 'link' ? { structure: structure(el, a.role) } : {}),
+      ...(a.role === 'button' || a.role === 'link' ? { structure: structure(el, a.role), voisinage: voisinage(el) } : {}),
       clavier,
       zone,
       piece: sig ? { nom: sig.piece.nom, framework: sig.piece.framework, ...(sig.piece.type ? { type: sig.piece.type } : {}) } : null,

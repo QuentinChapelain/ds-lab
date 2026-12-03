@@ -16,6 +16,7 @@ import { candidats } from './blocs.js';
 import { scores } from './scores.js';
 import { TEXTES } from '../report/textes.js';
 import { defauts, differences, mention, aFaireDuType, guidageGlobal, graphiques } from './guidage.js';
+import { appliquerClassement, classementDuType, groupesAClasser } from './classement.js';
 
 /**
  * @typedef {object} ReleveFichier
@@ -69,6 +70,8 @@ const accord = (n, un, plusieurs) => `${n} ${n < 2 ? un : plusieurs}`;
  */
 function vue(occ, releve, captures) {
   const premiere = occ[0];
+  // Une version née d'un classement (D110) peut commencer par une pièce sans image : l'image d'une autre de ses pièces.
+  const montree = captures.has(premiere.id) || releve.capturesTombees?.some((x) => x.id === premiere.id) ? premiere : (occ.find((o) => captures.has(o.id)) ?? premiere);
   /** @type {Map<string, VueApparence>} */
   const apparences = new Map();
   for (const o of occ) {
@@ -79,7 +82,7 @@ function vue(occ, releve, captures) {
   return {
     fois: occ.length,
     pages: [...new Set(occ.map((o) => o.page))].sort((a, b) => a - b).map((p) => releve.pages[p].nom),
-    capture: chemin(premiere.id, captures),
+    capture: chemin(montree.id, captures),
     ...imageTombee(premiere.id, releve),
     apparences: [...apparences.values()],
     code: { classes: premiere.ligne.classes, endroit: premiere.ligne.endroit, selecteur: premiere.ligne.selecteur, extrait: premiere.ligne.extrait },
@@ -108,9 +111,10 @@ const ordre = (a, b) => a.page - b.page || a.ligne.index - b.ligne.index;
 /**
  * @param {ReleveFichier} releve
  * @param {import('./decisions.js').Decisions} [decisions]
- * @param {{ nom?: string }} [opts]  nom : le nom du site affiché (sans lui : l'hôte de son adresse)
+ * @param {{ nom?: string, classement?: import('./classement.js').Classement }} [opts]  nom : le nom du site affiché (sans
+ *   lui : l'hôte de son adresse) ; classement : les boutons et les liens classés par l'IA ou par l'humain (D110)
  */
-export function construireConstat(releve, decisions = { garder: [], blocs: [] }, { nom } = {}) {
+export function construireConstat(releve, decisions = { garder: [], blocs: [] }, { nom, classement } = {}) {
   const captures = new Set(releve.captures ?? []);
   const vues = releve.pages.map((p, i) => ({ ...p, i })).filter((p) => !p.erreur);
   const nbPages = vues.length;
@@ -118,7 +122,10 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
   const lignes = releve.lignes;
   // Seules les pièces vues ou à confirmer sont comptées ; les autres sont listées à part, avec leur motif (D109). Comme
   // dans les chiffres, une pièce du gabarit (la même sur chaque page) n'y est dite qu'une fois, sur la première page.
-  const occ = lignes.filter((l) => l.sorte !== 'bloc' && comptee(l)).map(occurrence);
+  const parLaRegle = lignes.filter((l) => l.sorte !== 'bloc' && comptee(l)).map(occurrence);
+  // Le classement (D110) : une pièce classée prend le type de son composant ; les groupes que personne n'a regardés.
+  const aClasser = groupesAClasser(parLaRegle, classement);
+  const occ = appliquerClassement(parLaRegle, classement);
   const gabaritDeTout = gabarit(lignes.filter((l) => l.sorte !== 'bloc').map(occurrence), nbPages, identiteElement);
   /** @param {string[]} etats */
   const triDe = (etats) =>
@@ -135,7 +142,8 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
   for (const b of decisions.blocs)
     if (!cands.some((c) => c.nom === b.bloc))
       sansCible.push({ ligne: 'blocs', texte: `bloc « ${b.bloc} » (${b.sort === 'rattacher' ? `rattacher à « ${b.type} »` : 'laisser'}) : aucun bloc non identifié de ce nom dans cet audit` });
-  /** @type {import('./pieces.js').Occurrence[]} */
+  /** @typedef {import('./pieces.js').Occurrence & { classe: import('./classement.js').Classe }} OccClassee */
+  /** @type {OccClassee[]} */
   const rattaches = [];
   const restants = [];
   for (const c of cands) {
@@ -144,14 +152,14 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
       for (const l of c.lignes) {
         const origine = { cle: /** @type {const} */ ('equipe'), libelle: TEXTES.origines.equipe, nom: c.nom };
         const type = /** @type {string} */ (d.type);
-        rattaches.push({ id: l.id, page: l.page, type, origine, version: nomDeVersion(type, origine), apparence: apparenceDe(l.mesures), mesures: l.mesures, interactif: false, acces: null, rattache: true, nom: '', ligne: l });
+        rattaches.push({ id: l.id, page: l.page, type, origine, version: nomDeVersion(type, origine), apparence: apparenceDe(l.mesures), mesures: l.mesures, interactif: false, acces: null, rattache: true, nom: '', ligne: l, classe: { par: /** @type {const} */ ('regle') } });
       }
     } else restants.push({ nom: c.nom, etat: d?.sort === 'laisser' ? TEXTES.etats.laisse : TEXTES.etats.aDecider, lignes: c.lignes });
   }
 
   const elements = [...occ.filter((o) => !duGabarit.has(o.id)), ...rattaches].sort(ordre);
   const gabaritVu = occ.filter((o) => duGabarit.has(o.id) && o.page === premierePage);
-  /** @type {Map<string, { comptes: import('./pieces.js').Occurrence[], gabarit: import('./pieces.js').Occurrence[] }>} */
+  /** @type {Map<string, { comptes: OccClassee[], gabarit: OccClassee[] }>} */
   const parType = new Map();
   for (const o of elements) (parType.get(o.type) ?? parType.set(o.type, { comptes: [], gabarit: [] }).get(o.type))?.comptes.push(o);
   for (const o of gabaritVu) (parType.get(o.type) ?? parType.set(o.type, { comptes: [], gabarit: [] }).get(o.type))?.gabarit.push(o);
@@ -177,6 +185,7 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
         gabarit: { elements: t.gabarit.length, versions: versionsDe(t.gabarit, releve, captures).map((v) => ({ ...v, pages: vues.map((p) => p.nom) })) },
         garder: garde,
         ...aFaireDuType({ fois: t.comptes.length, versions, garder: garde }),
+        classement: classementDuType(t.comptes, classement, nom),
         occurrences: t.comptes,
         plusGrand,
       };
@@ -223,6 +232,8 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
     graphiques: graphiques(sortie, releve.frameworks),
     nonIdentifies,
     tri,
+    // lu : un classement a été donné ; aClasser : les groupes de boutons et de liens que personne n'a regardés (D110).
+    classement: { lu: !!classement, aClasser },
     decisionsSansCible: sansCible,
     limites: TEXTES.limites.map((/** @type {string} */ l) => l.replace('{largeur}', largeur).replace('{pages}', String(nbPages)).replace('{date}', releve.date)),
   };

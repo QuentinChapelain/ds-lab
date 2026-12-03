@@ -3,6 +3,7 @@
   "parts": [
     [
       "test/calibrage.test.js",
+      "test/classement.test.js",
       "test/couches.test.js",
       "test/e2e-ajout-pages.test.js",
       "test/e2e-desordre-valise.test.js",

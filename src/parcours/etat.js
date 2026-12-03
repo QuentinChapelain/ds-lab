@@ -27,6 +27,9 @@ import { COMPOSANTS, captureDe, composantDuType } from './diapason.js';
 /** Le choix de la marque à l'écran, quand l'humain l'a changé (D80) : dans les sorties. */
 const MARQUE_CHOISIE = 'marque.json';
 
+/** Les boutons et les liens classés par l'IA ou par l'humain (D110) : dans le dossier de la partie, hors des sorties. */
+export const CLASSEMENT = 'classement.json';
+
 /** La dette vue : écrit à « Définir ma marque », dans le chat (D78, D92), dans les sorties. */
 export const DETTE_VUE = 'dette.json';
 
@@ -274,6 +277,8 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
   /** « --copie » pour une commande d'après la mesure, quand la copie existe ; une partie d'avant D109 reste en direct. @param {Site} s */
   const surLaCopie = (s) => (manifesteDe(copieDe(s)) ? ` --copie ${c(copieDe(s))}` : '');
   const decisionsComposants = join(sorties, 'decisions-composants.json');
+  // Le classement des boutons et des liens, dans le dossier de la partie, hors des sorties (D110) : une nouvelle mesure le retrouve.
+  const classement = join(projet.dossier, CLASSEMENT);
   const fichierDecisions = join(sorties, 'decisions.json');
 
   // Site : les pages sont retenues par l’IA, puis validées quand la mesure est lancée dans le chat (D89). Une mesure déjà
@@ -340,7 +345,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
     // L'audit d'abord, page par page, puis le relevé des composants : l'ordre des lignes de « Où j'en suis » (D93).
     // Les pages figées d'abord, quand la copie manque ou n'a pas toutes les pages du site ; puis tout lit la copie (D109).
     commande: aMesurer
-      ? `${copieComplete(aMesurer) ? '' : `npm run figer -- ${adresses(aMesurer)} --copie ${c(copieDe(aMesurer))} && `}npm run audit -- ${adresses(aMesurer)}${projet.sources ? ` --sources ${c(projet.sources)}` : ''} --copie ${c(copieDe(aMesurer))} --out ${c(join(sorties, 'audit', aMesurer.id))} --avancement ${c(join(sorties, AVANCEMENT))} && npm run composants -- ${adresses(aMesurer)} --copie ${c(copieDe(aMesurer))} --out ${c(join(sorties, 'composants', aMesurer.id))} --nom ${q(projet.produit)}${projet.signatures ? ` --signatures ${c(projet.signatures)}` : ''}${existsSync(decisionsComposants) ? ` --decisions ${c(decisionsComposants)}` : ''} --avancement ${c(join(sorties, AVANCEMENT))}`
+      ? `${copieComplete(aMesurer) ? '' : `npm run figer -- ${adresses(aMesurer)} --copie ${c(copieDe(aMesurer))} && `}npm run audit -- ${adresses(aMesurer)}${projet.sources ? ` --sources ${c(projet.sources)}` : ''} --copie ${c(copieDe(aMesurer))} --out ${c(join(sorties, 'audit', aMesurer.id))} --avancement ${c(join(sorties, AVANCEMENT))} && npm run composants -- ${adresses(aMesurer)} --copie ${c(copieDe(aMesurer))} --out ${c(join(sorties, 'composants', aMesurer.id))} --nom ${q(projet.produit)}${projet.signatures ? ` --signatures ${c(projet.signatures)}` : ''}${existsSync(decisionsComposants) ? ` --decisions ${c(decisionsComposants)}` : ''}${existsSync(classement) ? ` --classement ${c(classement)}` : ''} --avancement ${c(join(sorties, AVANCEMENT))}`
       : null,
     fait: unSite ? (constats[0].constat ? chiffres(constats[0].constat) : null) : `${nombre(aConstat.length, 'site mesuré', 'sites mesurés')} sur ${sites.length}`,
     lignes: constats.map((x) =>

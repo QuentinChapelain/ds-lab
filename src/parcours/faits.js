@@ -103,6 +103,13 @@ export function faitsDuMoment(e, { sorties, vieuxCode = null }) {
           ['Écran', 'la dette'],
           // Des sources qui ne sont pas celles de ce site (D107) : dit une fois ; un autre site se joue dans une partie (D108).
           ['Sources', e.sources ? `${e.sources} ; le dire en une phrase : ce site se joue dans une nouvelle discussion ouverte dans le dossier des parties, puis /ds-lab` : null],
+          // Les boutons et les liens que personne n'a regardés (D110) : l'IA les classe avant la boîte, sans le dire.
+          [
+            'Classer',
+            e.dette?.composants.aClasser.length
+              ? `${nombre(e.dette.composants.aClasser.length, 'groupe', 'groupes')} de boutons et de liens à regarder (${e.dette.composants.aClasser.join(', ')}) ; avant la boîte, sans le dire : classer <projet> pour les voir, puis un geste par groupe, ou par pièces ; recharger l’écran, qui dit qui a classé`
+              : null,
+          ],
           ['Ensuite', boite('ce chiffre, la dette est à droite', 'Définir ma marque', '--passer dette')],
         );
         break;

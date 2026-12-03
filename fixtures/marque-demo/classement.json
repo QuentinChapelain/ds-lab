@@ -1,0 +1,16 @@
+{
+  "$comment": "Piège du classement (D110), écrit à la main sur desordre/gestion.html : la pagination et les filtres proposés par l'IA, « Toutes » corrigé par l'humain, « Plus de filtres » non reconnu. Aucun groupe regardé : les liens restent à classer.",
+  "groupes": [],
+  "pieces": [
+    { "piece": { "version": "bouton avec texte / Fait maison / courante", "nom": "1", "chemin": "main.panneau:1>div.bas-tableau:4>nav.pagination:1>a.courante:1" }, "composant": "Pagination", "par": "ia", "motif": "1, 2, 3 et Suivante côte à côte dans la navigation « Pages »", "date": "2026-12-03 23:30" },
+    { "piece": { "version": "bouton avec texte / Sans style / a", "nom": "2", "chemin": "main.panneau:1>div.bas-tableau:4>nav.pagination:1>a:2" }, "composant": "Pagination", "par": "ia", "motif": "1, 2, 3 et Suivante côte à côte dans la navigation « Pages »", "date": "2026-12-03 23:30" },
+    { "piece": { "version": "bouton avec texte / Sans style / a", "nom": "3", "chemin": "main.panneau:1>div.bas-tableau:4>nav.pagination:1>a:3" }, "composant": "Pagination", "par": "ia", "motif": "1, 2, 3 et Suivante côte à côte dans la navigation « Pages »", "date": "2026-12-03 23:30" },
+    { "piece": { "version": "bouton avec texte / Sans style / a", "nom": "Suivante", "chemin": "main.panneau:1>div.bas-tableau:4>nav.pagination:1>a:4" }, "composant": "Pagination", "par": "ia", "motif": "1, 2, 3 et Suivante côte à côte dans la navigation « Pages »", "date": "2026-12-03 23:30" },
+    { "piece": { "version": "bouton avec texte / Fait maison / filtre", "nom": "Toutes", "chemin": "main.panneau:1>div.filtres:2>button.filtre:1" }, "composant": "FilterChip", "par": "ia", "motif": "des statuts côte à côte sous « Statut », l’actif en gras", "date": "2026-12-03 23:30" },
+    { "piece": { "version": "bouton avec texte / Fait maison / filtre", "nom": "Payées", "chemin": "main.panneau:1>div.filtres:2>button.filtre:2" }, "composant": "FilterChip", "par": "ia", "motif": "des statuts côte à côte sous « Statut », l’actif en gras", "date": "2026-12-03 23:30" },
+    { "piece": { "version": "bouton avec texte / Fait maison / filtre", "nom": "En attente", "chemin": "main.panneau:1>div.filtres:2>button.filtre:3" }, "composant": "FilterChip", "par": "ia", "motif": "des statuts côte à côte sous « Statut », l’actif en gras", "date": "2026-12-03 23:30" },
+    { "piece": { "version": "bouton avec texte / Fait maison / filtre", "nom": "Annulées", "chemin": "main.panneau:1>div.filtres:2>button.filtre:4" }, "composant": "FilterChip", "par": "ia", "motif": "des statuts côte à côte sous « Statut », l’actif en gras", "date": "2026-12-03 23:30" },
+    { "piece": { "version": "bouton avec texte / Fait maison / filtre", "nom": "Toutes", "chemin": "main.panneau:1>div.filtres:2>button.filtre:1" }, "composant": "Button", "par": "designer", "motif": "Toutes remet la liste à zéro : une action", "date": "2026-12-03 23:35" },
+    { "piece": { "version": "bouton avec texte / Fait maison / filtre", "nom": "Plus de filtres", "chemin": "main.panneau:1>div.filtres:2>button.filtre:5" }, "composant": null, "par": "ia", "motif": "il ouvre un panneau : ni un filtre ni une action seule", "date": "2026-12-03 23:30" }
+  ]
+}

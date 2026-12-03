@@ -635,7 +635,7 @@ ${v.familles.map((f) => rang(f.compte, f.titre, f.note, f.valeurs.length ? (f.cl
   };
   const composants = `<section class="groupe" aria-labelledby="t-composants"><div class="titre-bloc"><h2 id="t-composants">Les composants</h2><a href="${esc(d.composantsHref)}">Voir tous les composants</a></div>
 <div class="rangs">
-${c.types.map((t) => rang(t.versions.length, t.affiche ?? t.nom, t.note, captures(t))).join('\n')}
+${c.types.map((t) => rang(t.versions.length, t.affiche ?? t.nom, t.note, captures(t), t.classe ? `<small class="classe">${esc(t.classe)}</small>` : '')).join('\n')}
 </div>
 ${c.aussi.length ? `<p class="pied">À regarder aussi : ${esc(c.aussi.join(' '))}</p>` : ''}</section>`;
   const autres = d.autres.length
