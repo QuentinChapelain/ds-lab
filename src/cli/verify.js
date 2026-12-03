@@ -34,6 +34,7 @@ import { referenceFiles, writeReference, verifyPage, pageName, VALEURS_APRES } f
 import { juger } from '../verify/arrivee.js';
 import { createRenderedAggregator } from '../rendered/aggregate.js';
 import { lancer } from './garde.js';
+import { assurerSiteDemo } from '../lib/site-demo.js';
 
 const USAGE = `Usage : npm run verify -- <adresse> --reference <dossier> [--save] [options]
         npm run verify -- <adresse> [<chemin>…] --reference <dossier> --ajout <dossier> [options]
@@ -87,6 +88,8 @@ async function main() {
     : null;
   // D18 : une erreur d'usage est une panne d'une ligne, sans l'aide (-h la donne).
   if (problem || !vp || !values.reference) throw new Error(problem ?? 'usage');
+  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108).
+  await assurerSiteDemo(positionals);
   const urls = resolveAddresses(positionals);
   const refDir = String(values.reference);
   // Avec --ajout, la fenêtre est celle du manifeste (capturePage) ; sinon celle de --viewport.

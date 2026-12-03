@@ -71,7 +71,9 @@ Le dossier de la partie, c'est là que vont le projet et tout ce que l'outil pro
 
 Sans fichier de projet, lancer en tâche de fond, depuis le clone, `cd "$DS_LAB" && npm run parcours -- <dossier de la partie>/projet.json --servir`, avant que le projet existe : il sert le lancement, qui se recharge seul. L'ouvrir dans le panneau (ouvrir, mettre devant, vérifier, dire : « Le panneau »), puis dire le lancement de `contexte.md` tel quel, en deux messages au plus, et attendre l'adresse. Rien d'autre : aucune question proposée, aucun choix.
 
-« démo », au lieu d'une adresse : `node "$DS_LAB/src/cli/partie.js" --demo`, sans le dire. Il pose la cible et les sources du site fictif dans la partie et écrit son adresse : on la joue comme une adresse donnée, avec `target` et `sources` dans le projet. Avant toute commande qui lit le site fictif, et avant de le regarder, s'il ne répond pas, le lancer en tâche de fond : `node "$DS_LAB/fixtures/jeu/site.mjs"`.
+« démo », au lieu d'une adresse : `node "$DS_LAB/src/cli/partie.js" --demo`, sans le dire. Il pose la cible et les sources du site fictif dans la partie et écrit son adresse : on la joue comme une adresse donnée, avec `target` et `sources` dans le projet. Le site fictif se lance seul, à la première commande qui le lit, et s'éteint seul : ne jamais le lancer à la main.
+
+Aucune vérification faite à la main : ni `curl`, ni `ls`, ni test d'un dossier. `partie` dit si le site répond et si l'entrée de la marque existe ; une commande qui échoue d'elle-même se voit dans l'app comme une tâche échouée.
 
 Les pages, une fois l'adresse donnée :
 
@@ -116,11 +118,13 @@ L'écran porte ce qui change l'écran (retirer une page, changer une couleur, ba
 
 Lancer depuis le clone `cd "$DS_LAB" && npm run parcours -- <chemin du projet> --servir`, en tâche de fond, et ouvrir dans le panneau l'adresse qu'il écrit : il prend lui-même un port libre. Ensuite, relire l'état par `npm run parcours -- <chemin du projet>`, sans `--servir`. Au retour dans une discussion, le début de la discussion dit sa partie : si son parcours n'est plus servi, le relancer ainsi et le rouvrir dans le panneau, avant de répondre. Quand la main est à l'humain sur un écran, le passage se fait dans le chat (« Passer un écran, par le chat »). Le parcours garde son onglet ; les écrans s'ouvrent dans un autre.
 
+Un parcours servi s'éteint seul après 15 min sans écran ouvert : sa tâche de fond finit d'elle-même. Ne rien en dire ; le relancer ainsi au message suivant de l'humain. « Vieux code », dans les faits, ou « dis relance » tapé après la bande d'un écran : `node "$DS_LAB/src/cli/partie.js" --arreter`, le relancer ainsi, recharger l'écran, sans le dire.
+
 ## Les faits du moment
 
 Sous ses lignes, `parcours` écrit les faits du moment : ce qui vient d'être fait, le chiffre du moment, l'écran, ce qui vient ensuite, qui a la main, ce qui n'est pas arrivé, ce qui revient au développeur, les choix reportés, le temps écoulé. Ce sont des faits, pas des messages : l'IA les dit avec ses mots, dans la voix, sans les recopier. Sans fait nouveau, rien à dire : enchaîner.
 
-Si `parcours` répond par une seule ligne, « Ce dossier est celui de la démonstration… », le projet est refusé : ce dossier ne joue que son site fictif. Le dire à l'humain en une phrase, avec la commande qui pose un dossier neutre (`npm run projet -- <dossier>`), et s'arrêter : ne pas changer l'adresse, ni retirer les réglages du dossier pour passer.
+Si `parcours` répond par une seule ligne, « Ce dossier est celui de la démonstration… », le projet est refusé : ce dossier ne joue que son site fictif. Le dire à l'humain en une phrase : ce site se joue dans une nouvelle discussion ouverte dans son dossier des parties, puis /ds-lab ; aucune commande dans la phrase. Puis s'arrêter : ne pas changer l'adresse, ni retirer les réglages du dossier pour passer.
 
 Si `parcours` répond « Ce dossier est celui des parties… », le projet a été écrit à la racine du dossier des parties : le récrire dans le dossier de la partie, l'effacer de la racine, sans le dire, puis reprendre.
 

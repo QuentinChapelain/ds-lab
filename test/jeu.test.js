@@ -9,7 +9,7 @@
  *   JE3 refus : un dossier non vide sans la marque d'un dossier de jeu, ou un dossier dans le clone, n'est pas touché ;
  *       la commande sort en 2
  *   JE4 le dossier de jeu ne joue que son site (D107) : avec une autre adresse, parcours refuse dès qu'il lit le
- *       projet, en une ligne qui nomme la commande du dossier neutre, sortie 1, sans écrire la page ni faire un
+ *       projet, en une ligne qui renvoie au dossier des parties (D108), sortie 1, sans écrire la page ni faire un
  *       passage ; l'écran servi le dit aussi ; l'adresse du site fictif passe ; un dossier neutre joue toute adresse ;
  *       un piège écrit avant le correctif
  */
@@ -90,7 +90,7 @@ test('JE4 le dossier de jeu ne joue que son site : une autre adresse est refusé
     writeFileSync(join(dossier, 'projet.json'), JSON.stringify({ product: 'Un produit', sites: [{ id: 'site', url, pages: ['/'] }], target: 'cible.json', ...(sources ? { sources: 'sources.json' } : {}), outputs: 'sorties' }));
   /** @param {string} fichier @param {string[]} args */
   const parcours = (fichier, ...args) => spawnSync(process.execPath, [join(ROOT, 'src/cli/parcours.js'), fichier, ...args], { encoding: 'utf8' });
-  const phrase = 'Ce dossier est celui de la démonstration : il ne joue que son site fictif (http://127.0.0.1:4173), et ses réglages sont ceux de ce site. Pour https://exemple.test, pose un dossier neutre : npm run projet -- <dossier>, puis reprends le parcours depuis ce dossier.';
+  const phrase = 'Ce dossier est celui de la démonstration : il ne joue que son site fictif (http://127.0.0.1:4173), et ses réglages sont ceux de ce site. Pour https://exemple.test, ouvre une nouvelle discussion dans ton dossier des parties, puis tape /ds-lab.';
   ecrire(d, 'https://exemple.test/accueil');
   assert.equal(refusDuDossier(lireProjet(f)), phrase);
   // La commande : une ligne, sortie 1, rien d'écrit.
@@ -103,7 +103,7 @@ test('JE4 le dossier de jeu ne joue que son site : une autre adresse est refusé
   assert.ok(!existsSync(join(d, 'sorties', 'pages.json')));
   // L'écran servi le dit, sans formulaire.
   const h = ecranDuMauvaisDossier(phrase);
-  assert.ok(h.includes('Pour https://exemple.test, pose un dossier neutre : npm run projet -- &lt;dossier&gt;'), h);
+  assert.ok(h.includes('Pour https://exemple.test, ouvre une nouvelle discussion dans ton dossier des parties, puis tape /ds-lab.'), h);
   assert.doesNotMatch(h, /<form|<script|\sstyle="/);
   // Le site fictif passe, par son adresse ou par localhost.
   for (const url of ['http://127.0.0.1:4173', 'http://localhost:4173/desordre/carte.html']) {

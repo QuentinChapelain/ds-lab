@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { runComposants, recalculer } from '../composants/run.js';
 import { DEFAULT_WAIT_MS } from '../browser/navigate.js';
 import { lancer } from './garde.js';
+import { assurerSiteDemo } from '../lib/site-demo.js';
 import { noterReleve } from '../lib/avancement.js';
 
 const USAGE = `Usage : npm run composants -- <adresse> [<adresse ou chemin relatif>…] [options]
@@ -84,6 +85,8 @@ async function main() {
   }
   const { options } = parsed;
   const av = parsed.avancement;
+  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108).
+  await assurerSiteDemo(options.addresses);
   if (av) noterReleve(av, options.outRoot, 'en cours');
   /** @type {Awaited<ReturnType<typeof runComposants>>} */
   let r;

@@ -97,7 +97,7 @@
  *       choix qui ne vise rien (EC32) ;
  *   EC33 une page fictive d'un autre hôte (fixtures/autre-hote/), mesurée avec les sources du site fictif (D107) :
  *       aucune règle ne reconnaît sa feuille, le bandeau déclaré n'est sur aucune page, et son propre bandeau entre
- *       dans la mesure ; les faits de la dette le disent en une ligne, avec la commande du dossier neutre ; le site
+ *       dans la mesure ; les faits de la dette le disent en une ligne, qui renvoie au dossier des parties ; le site
  *       fictif, ou une mesure qui ne porte ni feuilles ni éléments tiers : rien ; un piège écrit avant le correctif ;
  *   EC19 regarder le site sans le montrer (D91) : la page donnée et celles du même site vers lesquelles elle mène,
  *       rendues sans fenêtre, leur titre et leurs composants comptés, les plus riches d'abord ; un site qui ne répond
@@ -1352,7 +1352,7 @@ test('EC32 les sorties du site fictif : aucun choix qui ne vise rien', () => {
   }
 });
 
-test('EC33 une page d’un autre hôte, jouée avec les sources du site fictif : le chat le dit et nomme la commande du dossier neutre', async () => {
+test('EC33 une page d’un autre hôte, jouée avec les sources du site fictif : le chat le dit et renvoie au dossier des parties', async () => {
   const SOURCES = join(ROOT, 'fixtures', 'marque-demo', 'sources.json');
   const config = JSON.parse(readFileSync(SOURCES, 'utf8'));
   /** La mesure d'une page, avec les sources du site fictif. @param {{ root?: string }} o @param {string} chemin */
@@ -1391,7 +1391,7 @@ test('EC33 une page d’un autre hôte, jouée avec les sources du site fictif :
   };
   const l = faitsAvec(autre);
   assert.ok(
-    l.includes('  Sources : les réglages de ce dossier ne sont pas ceux de ce site : aucune de ses feuilles n’est reconnue, et aucun élément tiers déclaré n’est sur ses pages ; le dire en une phrase, avec la commande qui pose un dossier neutre : npm run projet'),
+    l.includes('  Sources : les réglages de ce dossier ne sont pas ceux de ce site : aucune de ses feuilles n’est reconnue, et aucun élément tiers déclaré n’est sur ses pages ; le dire en une phrase : ce site se joue dans une nouvelle discussion ouverte dans le dossier des parties, puis /ds-lab'),
     l.join('\n'),
   );
   // Le site fictif, et une mesure qui ne porte ni feuilles ni éléments tiers : aucune ligne.

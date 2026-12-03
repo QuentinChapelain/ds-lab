@@ -28,6 +28,7 @@
     "projet": "node src/cli/projet.js",
     "parties": "node src/cli/parties.js",
     "partie": "node src/cli/partie.js",
+    "serveurs": "node src/cli/serveurs.js",
     "parcours": "node src/cli/parcours.js",
     "reduce": "node src/cli/reduce.js",
     "saisie": "node src/cli/saisie.js",

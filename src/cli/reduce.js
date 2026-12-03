@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { runReduce } from '../reduce/run.js';
 import { compterDecisions } from '../reduce/propose.js';
 import { lancer } from './garde.js';
+import { assurerSiteDemo } from '../lib/site-demo.js';
 
 const USAGE = `Usage : npm run reduce -- <adresse> [<chemins…>] --target <cible.json> [options]
 
@@ -93,6 +94,8 @@ async function main() {
     console.log(USAGE);
     return 0;
   }
+  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108).
+  await assurerSiteDemo(parsed.options.addresses);
   const results = await runReduce({ ...parsed.options, log: (m) => console.log(m) });
   for (const r of results) {
     console.log(`\n${r.host} : ${r.files.join(', ')}`);

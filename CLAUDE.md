@@ -34,7 +34,8 @@ npm run typo             styles de texte ; sortie 1 si une règle échoue
 npm run verifier         tokens, style et copie du skill d'un autre dépôt (--marques, --style, --skill) ; sortie 1 sur un échec
 npm run parcours -- <projet.json> [--servir] [--passer <écran>] [--revenir]   état d'un projet, faits du moment pour le chat, page du parcours (le lancement avant le projet) ; --passer fait le passage d'un écran au suivant, dit dans le chat ; --regarder <adresse>, sans projet, regarde un site sans le montrer ; sortie 2 sur un projet illisible
 npm run parties -- [<dossier>]   pose le dossier des parties, une fois, sans rien effacer (défaut : DS_LAB_PARTIES, ou ~/ds-lab-parties) ; chaque discussion ouverte depuis lui a sa partie
-npm run partie -- [--demo | --garder | --supprimer]   la partie de la discussion en cours (DS_LAB_SESSION) : la retrouve ou la pose ; démo, gardée, supprimée
+npm run partie -- [--demo | --garder | --supprimer | --arreter]   la partie de la discussion en cours (DS_LAB_SESSION) : la retrouve ou la pose, dit son titre, son site et sa marque ; démo, gardée, supprimée, son parcours arrêté
+npm run serveurs -- [--arreter] [<dossier>]   les parties et ce qui tourne (port, depuis quand, version du code) ; --arreter arrête les orphelins
 npm run jeu -- <dossier>   pose le dossier de jeu, branché sur ce clone, ou le remet à son départ
 npm run projet -- <dossier>   pose un dossier de projet neutre, pour jouer le parcours sur un site réel, ou le remet à son départ
 npm run skill            réécrit les textes de skill/ds-lab/ après un changement de docs/regles.md ou de docs/techniques/

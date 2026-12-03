@@ -6,7 +6,7 @@ Le produit à migrer, sur un seul site : la marque fictive Orbe Café. Ce dossie
 
 - Il n'est pas en ligne : il se sert en local. Avant toute commande qui le lit, et avant de le regarder, le lancer en tâche de fond depuis ce dossier : `node site.mjs`. Il répond sur http://127.0.0.1:4173 ; s'il répond déjà, ne pas le relancer.
 - Ses pages commencent à http://127.0.0.1:4173/desordre/carte.html.
-- Ce dossier ne joue que ce site : sa cible, ses sources et ce guide sont les siens. Si l'humain donne l'adresse d'un autre site, ne pas écrire de projet ici : `parcours` le refuserait. Lui dire en une phrase qu'un autre site se joue dans un dossier neutre, posé par `npm run projet -- <dossier>` depuis le clone.
+- Ce dossier ne joue que ce site : sa cible, ses sources et ce guide sont les siens. Si l'humain donne l'adresse d'un autre site, ne pas écrire de projet ici : `parcours` le refuserait. Lui dire en une phrase qu'un autre site se joue dans une nouvelle discussion ouverte dans son dossier des parties, puis /ds-lab.
 - Ses feuilles tierces (un bandeau de cookies servi par une autre origine) sont décrites dans `sources.json` : le nommer dans le projet (`sources`). La cible est `cible.json` (`target`).
 
 ## Le projet

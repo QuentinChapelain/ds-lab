@@ -61,7 +61,8 @@ test('PG1 et PG2 chaque moment à 640 px, clair et sombre : aucun défilement, l
         await page.goto(s.adresse);
         await page.waitForLoadState('load');
         const r = await page.evaluate(() => {
-          const cadre = document.querySelector('iframe');
+          // Le cadre de l'écran, pas le signe de vie caché que le serveur ajoute (D108).
+          const cadre = document.querySelector('iframe:not([hidden])');
           return {
             largeur: document.documentElement.scrollWidth,
             fond: getComputedStyle(document.body).backgroundColor,

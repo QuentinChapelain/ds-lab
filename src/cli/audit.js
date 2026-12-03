@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { runAudit } from '../audit/run.js';
 import { DEFAULT_WAIT_MS } from '../browser/navigate.js';
 import { lancer } from './garde.js';
+import { assurerSiteDemo } from '../lib/site-demo.js';
 import { noterPage } from '../lib/avancement.js';
 
 const USAGE = `Usage : npm run audit -- <adresse> [<adresse ou chemin relatif>…] [options]
@@ -111,6 +112,8 @@ async function main() {
     return 0;
   }
   const av = parsed.avancement;
+  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108).
+  await assurerSiteDemo(parsed.options.addresses);
   const results = await runAudit({ ...parsed.options, log: (m) => console.log(m), ...(av ? { onPage: (u, e) => noterPage(av, u, e) } : {}) });
   for (const r of results) {
     console.log(`\n${r.host} : ${r.files.join(', ') || 'rien d\'écrit'}`);

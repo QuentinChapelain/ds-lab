@@ -65,10 +65,11 @@ const boite = (dire, bouton, commande) =>
 /**
  * Les faits du moment, une ligne par fait, sous un titre ; vide quand l'outil enchaîne une commande sans rien de neuf.
  * @param {Etat} e
- * @param {{ sorties: string }} o  la racine des sorties du projet
+ * @param {{ sorties: string, vieuxCode?: string | null }} o  sorties : la racine des sorties du projet ; vieuxCode : le
+ *   parcours servi tourne avec une autre version que le clone (D108)
  * @returns {string[]}
  */
-export function faitsDuMoment(e, { sorties }) {
+export function faitsDuMoment(e, { sorties, vieuxCode = null }) {
   const k = e.courante;
   const i = e.etapes.indexOf(k);
   const avant = i > 0 ? e.etapes[i - 1] : null;
@@ -100,8 +101,8 @@ export function faitsDuMoment(e, { sorties }) {
           ['Fait', 'la mesure des pages'],
           ['Chiffre', e.chiffres.valeurs !== null ? nombre(e.chiffres.valeurs, 'valeur différente affichée', 'valeurs différentes affichées') : e.chiffres.versions === null ? null : nombre(e.chiffres.versions, 'version de composant', 'versions de composants')],
           ['Écran', 'la dette'],
-          // Des sources qui ne sont pas celles de ce site (D107) : dit une fois, avec la commande du dossier neutre.
-          ['Sources', e.sources ? `${e.sources} ; le dire en une phrase, avec la commande qui pose un dossier neutre : npm run projet` : null],
+          // Des sources qui ne sont pas celles de ce site (D107) : dit une fois ; un autre site se joue dans une partie (D108).
+          ['Sources', e.sources ? `${e.sources} ; le dire en une phrase : ce site se joue dans une nouvelle discussion ouverte dans le dossier des parties, puis /ds-lab` : null],
           ['Ensuite', boite('ce chiffre, la dette est à droite', 'Définir ma marque', '--passer dette')],
         );
         break;
@@ -205,6 +206,7 @@ export function faitsDuMoment(e, { sorties }) {
     }
   }
   f.push(['Main', main]);
+  if (vieuxCode) f.push(['Vieux code', vieuxCode]);
   if (e.chiffres.reportes && e.moment !== 'remise') f.push(['Reporté', nombre(e.chiffres.reportes, 'choix', 'choix')]);
   // Un choix exporté qui ne vise plus rien se dit, avec ce qu'il était (D105).
   if (e.orphelins.length && e.moment !== 'remise') f.push(['Orphelin', orphelinsDits(e.orphelins)]);

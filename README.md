@@ -68,7 +68,7 @@ Il se pose dans `~/ds-lab-parties`. Pour le mettre ailleurs, nomme le dossier (`
 
 **3. Dans Claude Code, ouvrir une nouvelle discussion depuis ce dossier et taper `/ds-lab`.** Ta partie se pose seule. Le chat te demande une adresse : colle la tienne. Ensuite tu ne tapes plus de commande. Le chat conduit, le panneau montre. Une autre discussion, c'est une autre partie, même sur le même site ; revenir dans une discussion retrouve la sienne.
 
-Pour finir : fermer la discussion arrête ce qu'elle servait ; « on supprime » arrête et efface sa partie ; une partie dont rien n'a changé depuis 7 jours s'efface seule, sauf si tu as dit « garde cette partie ».
+Chaque discussion porte le nom de sa partie (« démo · 03/12 n°01 »). Pour finir : fermer la discussion arrête ce qu'elle servait et garde la partie ; « supprime cette partie », ou supprimer la discussion, l'efface ; une partie dont rien n'a changé depuis 7 jours s'efface seule, sauf si tu as dit « garde cette partie ». Rien ne traîne : un écran fermé depuis 15 min, son serveur s'éteint seul, et `npm run serveurs` dit ce qui tourne encore.
 
 **4. Jouer les quatre temps.** Tu décides trois fois ; l'outil fait le reste et te montre ce qu'il a fait.
 

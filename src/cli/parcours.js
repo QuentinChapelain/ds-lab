@@ -21,7 +21,11 @@
  * une ligne qui nomme la commande du dossier neutre, sortie 1 ; servi, l'écran le dit à la place du parcours.
  * À la racine du dossier des parties (D108), un projet est refusé, servi ou non : une ligne, sortie 1, rien ne reste
  * en cours. Servi, le parcours s'inscrit dans le dossier du projet (`.servi.json` : son numéro, son adresse) et retire
- * son inscription quand il s'arrête : la fin d'une discussion et « on supprime » l'arrêtent par elle.
+ * son inscription quand il s'arrête : la fin d'une discussion et « supprime cette partie » l'arrêtent par elle. Il note
+ * la version du clone et s'éteint seul après --extinction secondes sans demande (900 par défaut) ; chaque écran donne un
+ * signe de vie par minute. Quand le clone a avancé, une bande le dit sur chaque écran, et `parcours` sans --servir le
+ * dit dans les faits (« Vieux code »). Avant de lire le site fictif (vignettes, page en direct, page ajoutée, --regarder),
+ * il le lance s'il ne répond pas.
  * Sortie 0 ; 2 sur un projet illisible ou une sortie illisible (D18). Une sortie absente n'est pas une panne : c'est un état.
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -40,9 +44,10 @@ import { refusDuDossier } from '../parcours/jeu.js';
 import { feuillesEnDirect, ficheDe, guide, pageEnDirect } from '../parcours/remise.js';
 import { COMPOSANTS } from '../parcours/diapason.js';
 import { lignesDuRegard, regarderSite } from '../parcours/regarder.js';
-import { SERVI, refusALaRacine } from '../parcours/parties.js';
+import { SERVI, bandeDuVieuxCode, faitDuVieuxCode, refusALaRacine, versionDuClone } from '../parcours/parties.js';
+import { assurerSiteDemo } from '../lib/site-demo.js';
 
-const USAGE = 'npm run parcours -- --regarder <adresse> | <projet.json> [--servir] [--port <n>] [--passer <écran>] [--revenir] [--ajouter-page <adresse>] [--retirer-page <chemin>] [--site <id>]';
+const USAGE = 'npm run parcours -- --regarder <adresse> | <projet.json> [--servir] [--port <n>] [--extinction <secondes>] [--passer <écran>] [--revenir] [--ajouter-page <adresse>] [--retirer-page <chemin>] [--site <id>]';
 
 /** Les écrans qu'on passe dans le chat, et le moment de chacun (D92). */
 const PASSAGES = /** @type {const} */ ({ pages: 'pages', dette: 'dette', marque: 'marque', fondations: 'fondations', composants: 'composants', rendu: 'avant-apres' });
@@ -68,6 +73,7 @@ await lancer('parcours', async () => {
     options: {
       servir: { type: 'boolean', default: false },
       port: { type: 'string' },
+      extinction: { type: 'string' },
       passer: { type: 'string' },
       revenir: { type: 'boolean', default: false },
       'ajouter-page': { type: 'string' },
@@ -79,6 +85,7 @@ await lancer('parcours', async () => {
   if (values.regarder !== undefined) {
     if (positionals.length || Object.entries(values).some(([k, v]) => k !== 'regarder' && v !== undefined && v !== false))
       throw new Error(`--regarder s'emploie seul, sans projet (usage : ${USAGE})`);
+    await assurerSiteDemo([values.regarder]);
     const r = await regarderSite(values.regarder);
     if ('raison' in r) {
       console.log(r.raison);
@@ -91,6 +98,8 @@ await lancer('parcours', async () => {
   if (positionals.length !== 1) throw new Error(`un fichier de projet et un seul (usage : ${USAGE})`);
   if (values.port !== undefined && !/^\d+$/.test(values.port)) throw new Error(`--port : un nombre est attendu (usage : ${USAGE})`);
   if (values.port !== undefined && !values.servir) throw new Error(`--port ne s'emploie qu'avec --servir (usage : ${USAGE})`);
+  if (values.extinction !== undefined && (!values.servir || !/^\d+$/.test(values.extinction) || values.extinction === '0'))
+    throw new Error(`--extinction : un nombre de secondes, avec --servir (usage : ${USAGE})`);
   if (geste.length > 1 || (geste.length && values.servir))
     throw new Error(`--passer, --revenir, --ajouter-page et --retirer-page s'emploient seuls, un à la fois (usage : ${USAGE})`);
   if (values.passer !== undefined && !Object.hasOwn(PASSAGES, values.passer))
@@ -112,9 +121,11 @@ await lancer('parcours', async () => {
     console.log(refuse);
     return 1;
   }
+  // Le parcours servi de ce dossier, s'il tourne avec une autre version que le clone (D108) : un fait de plus.
+  const vieuxCode = values.servir ? null : await faitDuVieuxCode(dirname(resolve(fichier)));
   /** Les faits du moment, précédés d'une ligne vide. @param {{ etat: import('../parcours/etat.js').Etat, projet: { sorties: string } }} r */
   const chat = (r) => {
-    const l = faitsDuMoment(r.etat, { sorties: r.projet.sorties });
+    const l = faitsDuMoment(r.etat, { sorties: r.projet.sorties, vieuxCode });
     return l.length ? ['', ...l] : [];
   };
   /**
@@ -153,8 +164,13 @@ await lancer('parcours', async () => {
     return 0;
   }
   const v = vignettes();
+  // La version du clone au lancement : quand le clone avance, une bande le dit sur chaque écran (D108).
+  const lancee = versionDuClone();
+  /** Le site fictif, lancé à la demande avant qu'on le lise (D108). @param {string} id */
+  const siteDemo = (id) => assurerSiteDemo(lireProjet(fichier).sites.filter((x) => x.id === id).map((x) => x.origine));
   const s = await servir(
     {
+      bande: () => bandeDuVieuxCode(lancee, versionDuClone()),
       page: (q) => {
         if (!existsSync(fichier)) return ecranDeLancement();
         const r = refus();
@@ -163,7 +179,7 @@ await lancer('parcours', async () => {
       sorties: () => lireProjet(fichier).sorties,
       marques: () => Object.fromEntries(lireProjet(fichier).sites.filter((x) => x.dossierMarque).map((x) => [x.id, /** @type {string} */ (x.dossierMarque)])),
       vignette: (site, chemin) =>
-        v.capture(fichier, site, chemin).then(
+        siteDemo(site).then(() => v.capture(fichier, site, chemin)).then(
           (png) => ({ type: 'image/png', corps: png }),
           () => ({ type: 'image/svg+xml', corps: dessinDeVignette() }),
         ),
@@ -188,6 +204,7 @@ await lancer('parcours', async () => {
         const p = q.get('page') ?? '';
         if (!site || !vue || !site.pages.includes(p)) return null;
         const adresse = new URL(p, site.origine).href;
+        await assurerSiteDemo([adresse]);
         const r = await fetch(adresse, { signal: AbortSignal.timeout(10_000) });
         /** @param {string} c */
         const liens = (c) => (site.pages.includes(c) ? `${ici}/direct/${site.id}?page=${encodeURIComponent(c)}` : null);
@@ -202,6 +219,7 @@ await lancer('parcours', async () => {
           if (raison) return new URLSearchParams({ site: c.role ?? '', erreur: raison, saisie: c.hex ?? '' });
         }
         else if (chemin === '/pages/ajouter') {
+          await siteDemo(c.site ?? '');
           const r = await ajouterPage(fichier, c.site ?? '', c.adresse ?? '');
           if ('raison' in r) return new URLSearchParams({ site: c.site ?? '', erreur: r.raison, saisie: c.adresse ?? '' });
         }
@@ -217,7 +235,7 @@ await lancer('parcours', async () => {
   // L'inscription dans le dossier du projet (D108), retirée à l'arrêt, si elle est encore la sienne.
   const inscription = join(dirname(resolve(fichier)), SERVI);
   if (existsSync(dirname(inscription)))
-    writeFileSync(inscription, `${JSON.stringify({ pid: process.pid, port: Number(new URL(s.adresse).port), adresse: s.adresse, depuis: new Date().toISOString() }, null, 2)}\n`);
+    writeFileSync(inscription, `${JSON.stringify({ pid: process.pid, port: Number(new URL(s.adresse).port), adresse: s.adresse, depuis: new Date().toISOString(), version: lancee }, null, 2)}\n`);
   const desinscrire = () => {
     try {
       if (JSON.parse(readFileSync(inscription, 'utf8')).pid === process.pid) rmSync(inscription);
@@ -227,11 +245,18 @@ await lancer('parcours', async () => {
   };
   process.on('exit', desinscrire);
   // Le Chromium des vignettes se ferme avec le serveur, sur Ctrl+C comme sur un arrêt demandé ; trois secondes au plus.
-  for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM']))
-    process.on(signal, () => {
-      desinscrire();
-      Promise.race([Promise.all([s.fermer(), v.fermer()]), new Promise((ok) => setTimeout(ok, 3000))]).then(() => process.exit(0));
-    });
+  const arreter = () => {
+    desinscrire();
+    Promise.race([Promise.all([s.fermer(), v.fermer()]), new Promise((ok) => setTimeout(ok, 3000))]).then(() => process.exit(0));
+  };
+  for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) process.on(signal, arreter);
+  // L'extinction seule (D108) : sans demande depuis le délai, ni écran ouvert ni commande, le serveur s'arrête.
+  const extinction = Number(values.extinction ?? 900) * 1000;
+  setInterval(() => {
+    if (Date.now() - s.derniere() <= extinction) return;
+    console.log(`Éteint seul : aucun écran ouvert depuis ${extinction >= 60_000 ? `${Math.round(extinction / 60_000)} min` : `${extinction / 1000} s`}.`);
+    arreter();
+  }, Math.min(30_000, Math.max(250, extinction / 4)));
   return 0;
 });
 
@@ -279,6 +304,8 @@ async function changerLesPages(fichier, v) {
   const s = projet.sites.find((x) => x.id === id);
   if (!s) return `Aucun site ${id} dans le projet (${projet.sites.map((x) => x.id).join(', ')}).`;
   if (v['ajouter-page'] !== undefined) {
+    // Le site fictif, lancé à la demande s'il est l'adresse donnée et ne répond pas (D108).
+    await assurerSiteDemo([v['ajouter-page']]);
     const r = await ajouterPage(fichier, id, v['ajouter-page']);
     return 'raison' in r ? r.raison : null;
   }
