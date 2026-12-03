@@ -1070,9 +1070,9 @@ test('EC21 « Où j’en suis » : la mesure page par page, puis le relevé ; l�
   validerPages(f);
   assert.ok(!existsSync(av), 'une mesure neuve repart d’un avancement vide');
   let e = calculerEtat(lireProjet(f), { base: ROOT });
-  // L'audit d'abord, puis le relevé des composants, chacun note son avancement.
+  // Les pages figées (D109), puis l'audit, puis le relevé des composants, chacun note son avancement.
   const cmd = /** @type {string} */ (e.courante.commande);
-  assert.match(cmd, /^npm run audit -- .* --avancement \S*avancement\.json && npm run composants -- .* --avancement \S*avancement\.json$/);
+  assert.match(cmd, /^npm run figer -- .* && npm run audit -- .* --avancement \S*avancement\.json && npm run composants -- .* --avancement \S*avancement\.json$/);
   noterPage(av, 'http://127.0.0.1:4173/desordre/carte.html', 'mesurée');
   noterPage(av, 'http://127.0.0.1:4173/desordre/compte.html', 'en cours');
   e = calculerEtat(lireProjet(f), { base: ROOT });

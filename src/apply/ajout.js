@@ -34,6 +34,7 @@ import { rulesOf, localiser, composantDe, norm } from './localisation.js';
 import { lancerChromium } from '../browser/lancement.js';
 import { gotoAndSettle } from '../browser/navigate.js';
 import { reglesGagnantes, comparer } from '../browser/ordre.js';
+import { lireAdresse, nouveauContexte } from '../browser/copie.js';
 
 export const MANIFESTE = 'feuilles-ajoutees.json';
 /** Fenêtre d'une réduction qui ne la dit pas (modifications.json écrit avant qu'il la porte). */
@@ -95,10 +96,11 @@ function contexteDe(rule) {
 
 /**
  * @param {any} mods  contenu de modifications.json
- * @param {{ origine?: string, waitMs?: number, storageState?: string }} [o]
- *   origine : adresse du site intact (défaut : <scheme>://<host> de modifications.json, http sans schéma)
+ * @param {{ origine?: string, waitMs?: number, storageState?: string, copie?: string }} [o]
+ *   origine : adresse du site intact (défaut : <scheme>://<host> de modifications.json, http sans schéma) ;
+ *   copie : copie des pages (D109), où les pages et les feuilles sont lues
  */
-export async function feuillesAjoutees(mods, { origine, waitMs, storageState } = {}) {
+export async function feuillesAjoutees(mods, { origine, waitMs, storageState, copie } = {}) {
   const base = (origine ?? `${mods.scheme ?? 'http'}://${mods.host}`).replace(/\/$/, '');
   const viewport = mods.viewport ?? FENETRE_PAR_DEFAUT;
   const pages = /** @type {string[]} */ (mods.brief?.pages ?? []);
@@ -115,17 +117,17 @@ export async function feuillesAjoutees(mods, { origine, waitMs, storageState } =
   const liens = new Map();
   const browser = await lancerChromium();
   try {
-    const context = await browser.newContext({ viewport, storageState: storageState ?? undefined });
-    // 1. Feuilles lues sur le site servi ; chaque entrée localisée, gardée, son contexte lu.
+    const context = await nouveauContexte(browser, { viewport, storageState: storageState ?? undefined }, copie, pages.map((p) => base + p));
+    // 1. Feuilles lues sur le site servi, ou dans sa copie (D109) ; chaque entrée localisée, gardée, son contexte lu.
     /** @type {Map<string, any[] | string>} */
     const regles = new Map();
     for (const sheet of [...new Set(decidees.map((e) => e.sheet))].sort()) {
-      const res = await context.request.get(base + sheet);
-      if (!res.ok()) {
-        regles.set(sheet, `feuille introuvable sur le site (statut ${res.status()})`);
+      const res = await lireAdresse(context, copie, base + sheet);
+      if (res.texte === null) {
+        regles.set(sheet, `feuille introuvable sur le site (statut ${res.statut})`);
         continue;
       }
-      const text = await res.text();
+      const text = res.texte;
       let css;
       try {
         css = postcss.parse(text, { from: sheet });
@@ -182,7 +184,7 @@ export async function feuillesAjoutees(mods, { origine, waitMs, storageState } =
           candidates.map((c) => ({ feuille: c.entry.sheet, ligne: c.ligne, colonne: c.colonne, selecteur: uneLigne(c.rule.selector), propriete: c.entry.property })),
         );
         sur.forEach((s, i) => candidates[i].sur.push(...s));
-        const html = await context.request.get(base + p).then((r) => r.text()).catch(() => null);
+        const html = await lireAdresse(context, copie, base + p).then((r) => r.texte).catch(() => null);
         const vus = await page.evaluate((brut) => {
           /** Liens de feuille d'un document, résolus contre l'adresse de la page. @param {Document} d */
           const adresses = (d) =>

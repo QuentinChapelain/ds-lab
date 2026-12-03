@@ -48,6 +48,7 @@ const USAGE = `Usage : npm run verify -- <adresse> --reference <dossier> [--save
                              avant la capture (tokens.css en tête, chacune juste après sa feuille), à la fenêtre de
                              la réduction ; verdict par ligne décidée, hauteurs avant et après ; sans --save
   --viewport <LxH>           fenêtre (défaut : 1366x900) ; sans --ajout
+  --copie <dossier>          copie des pages posée par npm run figer : les pages y sont lues, pas sur le réseau
   --out <dossier>            racine des sorties de comparaison (défaut : local/verify)
   -h, --help                 cette aide`;
 
@@ -65,6 +66,7 @@ export function parseVerifyArgs(argv) {
       'storage-state': { type: 'string' },
       sources: { type: 'string' },
       ajout: { type: 'string' },
+      copie: { type: 'string' },
       viewport: { type: 'string' },
       out: { type: 'string', default: 'local/verify' },
       help: { type: 'boolean', short: 'h', default: false },
@@ -88,8 +90,9 @@ async function main() {
     : null;
   // D18 : une erreur d'usage est une panne d'une ligne, sans l'aide (-h la donne).
   if (problem || !vp || !values.reference) throw new Error(problem ?? 'usage');
-  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108).
-  await assurerSiteDemo(positionals);
+  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108) ; une copie des pages ne le demande pas (D109).
+  const copie = values.copie;
+  if (!copie) await assurerSiteDemo(positionals);
   const urls = resolveAddresses(positionals);
   const refDir = String(values.reference);
   // Avec --ajout, la fenêtre est celle du manifeste (capturePage) ; sinon celle de --viewport.
@@ -99,7 +102,7 @@ async function main() {
   const thirdParty = values.sources ? (await loadSources({ path: values.sources })).sources?.thirdParty ?? [] : [];
 
   if (values.save) {
-    const files = await writeReference(refDir, urls[0], await capturePage({ url: urls[0], viewport, storageState, thirdParty }));
+    const files = await writeReference(refDir, urls[0], await capturePage({ url: urls[0], viewport, storageState, thirdParty, copie }));
     console.log(`Référence enregistrée : ${files.png}, ${files.aria}`);
     return;
   }
@@ -113,7 +116,7 @@ async function main() {
   for (const url of urls) {
     let r;
     try {
-      r = await verifyPage({ url, referenceDir: refDir, viewport, storageState, thirdParty, ajout: values.ajout });
+      r = await verifyPage({ url, referenceDir: refDir, viewport, storageState, thirdParty, ajout: values.ajout, copie });
     } catch (e) {
       if (/** @type {any} */ (e).code !== 'ENOENT') throw e;
       const f = referenceFiles(refDir, url);

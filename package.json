@@ -13,6 +13,7 @@
     "ajout": "node src/cli/ajout.js",
     "audit": "node src/cli/audit.js",
     "composants": "node src/cli/composants.js",
+    "figer": "node src/cli/figer.js",
     "contraste": "node src/cli/contraste.js",
     "css": "node src/cli/css.js",
     "espacements": "node src/cli/espacements.js",

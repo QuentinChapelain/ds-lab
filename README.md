@@ -94,6 +94,8 @@ Chaque discussion porte le nom de sa partie (« démo · 03/12 n°01 »). Pour f
 
 **Pendant l'essai, l'outil** ne modifie pas ton site (il le lit comme un visiteur, dans son propre navigateur, sans fenêtre), ne pose rien dans ton code, et trie un site à la fois.
 
+**Tes pages sont figées à la mesure.** La partie garde une copie de tes pages, dans son dossier, et toute mesure suivante la lit : la même partie remesurée donne les mêmes chiffres, même si ton site a changé entre-temps. La copie ne garde ni cookie ni identifiant de session, et ne sort pas du dossier de la partie.
+
 **Pas de site sous la main ?** Dis « démo » au lieu d'une adresse : ta partie joue un site fictif, Orbe Café, servi sur ton poste. Sur ses trois pages : 70 valeurs mesurées, dont 33 couleurs ; sur les 56 changements proposés, les règles en tranchent 28 seules, il en reste 16 à valider d'un coup d'œil et 12 vraies décisions. Les exemples du dépôt sont tous fictifs : un dépôt public ne porte les données d'aucun site réel.
 
 ## Sa place à côté de tes outils

@@ -15,6 +15,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gotoAndSettle, DEFAULT_WAIT_MS } from '../browser/navigate.js';
 import { lancerChromium } from '../browser/lancement.js';
+import { lireAdresse, nouveauContexte } from '../browser/copie.js';
 import { hideThirdParty } from '../browser/simulate.js';
 import { MANIFESTE, FENETRE_PAR_DEFAUT } from '../apply/ajout.js';
 import { relever } from '../rendered/run.js';
@@ -82,7 +83,7 @@ export async function poserAjouts(page, dossier) {
  * J5 : `thirdParty` (sélecteurs de sources.json) masqués dans la capture, comme dans
  * les références de reduce --sources ; l'arbre d'accessibilité est lu avant le masque.
  * @param {{ url: string, viewport?: { width: number, height: number }, waitMs?: number, storageState?: string, thirdParty?: string[],
- *   ajout?: string, juger?: boolean, colorScheme?: 'light' | 'dark' }} opts
+ *   ajout?: string, juger?: boolean, colorScheme?: 'light' | 'dark', copie?: string }} opts
  *   ajout : dossier écrit par npm run ajout (la fenêtre est alors celle de son manifeste) ; juger : avec ajout, relever
  *   les opérations de la simulation avant et après la pose (oui par défaut) ; colorScheme : préférence du système (sans
  *   elle, celle de Playwright : clair)
@@ -91,14 +92,14 @@ export async function poserAjouts(page, dossier) {
  *   opérations de la page et ses hauteurs ; avant : avec ajout, la capture de la page intacte, prise avant la pose dans le
  *   même chargement ; rendu : avec ajout jugé, le relevé de l'audit sur la page avec les feuilles, pris après la capture
  */
-export async function capturePage({ url, viewport, waitMs = DEFAULT_WAIT_MS, storageState, thirdParty = [], ajout, juger = true, colorScheme }) {
+export async function capturePage({ url, viewport, waitMs = DEFAULT_WAIT_MS, storageState, thirdParty = [], ajout, juger = true, colorScheme, copie }) {
   const ajouts = ajout ? await lireAjouts(ajout) : null;
   if (ajouts && juger && !ajouts.manifeste.simulation)
     throw new Error(`--ajout ${ajout} : ${MANIFESTE} sans simulation (tiré d'un modifications.json qui ne la porte pas) ; relancer npm run reduce, puis npm run ajout`);
   const fenetre = viewport ?? ajouts?.viewport ?? FENETRE_PAR_DEFAUT;
   const browser = await lancerChromium();
   try {
-    const context = await browser.newContext({ viewport: fenetre, storageState: storageState ?? undefined, ...(colorScheme ? { colorScheme } : {}) });
+    const context = await nouveauContexte(browser, { viewport: fenetre, storageState: storageState ?? undefined, ...(colorScheme ? { colorScheme } : {}) }, copie, [url]);
     const page = await context.newPage();
     const nav = await gotoAndSettle(page, url, { waitMs });
     /** @type {import('./arrivee.js').Releve | undefined} */
@@ -114,9 +115,8 @@ export async function capturePage({ url, viewport, waitMs = DEFAULT_WAIT_MS, sto
     if (ajouts && !juger) await poserAjouts(page, ajouts);
     else if (ajouts) {
       // HTML brut de la page : un bloc <style> absent est inséré par un script.
-      const html = await context.request
-        .get(nav.finalUrl || url)
-        .then((r) => (r.ok() ? r.text() : null))
+      const html = await lireAdresse(context, copie, nav.finalUrl || url)
+        .then((r) => r.texte)
         .catch(() => null);
       const avant = await releverAvant(page, ajouts.manifeste);
       await poserAjouts(page, ajouts);

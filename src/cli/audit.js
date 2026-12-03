@@ -29,6 +29,7 @@ Options :
   --no-states                ne pas forcer hover, focus et active sur les éléments interactifs
                              (par défaut : un élément par rôle et sélecteur, 60 au plus par page)
   --v1-script <fichier.md>   exécute le script v1 (bloc js) sur chaque page et compare
+  --copie <dossier>          copie des pages posée par npm run figer : les pages y sont lues, pas sur le réseau
   --out <dossier>            racine des sorties (défaut : local/audits)
   --avancement <fichier>     note l'état de chaque page au fil de l'audit (en cours, mesurée, pas mesurée), pour
                              l'écran de la mesure du parcours
@@ -49,6 +50,7 @@ export function parseAuditArgs(argv) {
       'trace-rendered': { type: 'boolean', default: false },
       'no-states': { type: 'boolean', default: false },
       'v1-script': { type: 'string' },
+      copie: { type: 'string' },
       out: { type: 'string', default: 'local/audits' },
       avancement: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
@@ -71,6 +73,7 @@ export function parseAuditArgs(argv) {
       trace: !!values['trace-rendered'],
       states: !values['no-states'],
       v1ScriptPath: values['v1-script'],
+      copie: values.copie,
       outRoot: String(values.out),
     },
     avancement: values.avancement,
@@ -112,8 +115,8 @@ async function main() {
     return 0;
   }
   const av = parsed.avancement;
-  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108).
-  await assurerSiteDemo(parsed.options.addresses);
+  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108) ; une copie des pages ne le demande pas (D109).
+  if (!parsed.options.copie) await assurerSiteDemo(parsed.options.addresses);
   const results = await runAudit({ ...parsed.options, log: (m) => console.log(m), ...(av ? { onPage: (u, e) => noterPage(av, u, e) } : {}) });
   for (const r of results) {
     console.log(`\n${r.host} : ${r.files.join(', ') || 'rien d\'écrit'}`);

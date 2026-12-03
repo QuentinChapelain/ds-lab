@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Une page qui change à chaque chargement</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<main>
+<h1>Une page qui change à chaque chargement</h1>
+<p id="hasard"></p>
+<p id="jour"></p>
+<p id="apres"></p>
+<p><img id="tiree" alt="Point tiré au hasard" width="16" height="16"></p>
+<picture>
+  <source media="(max-width: 600px)" srcset="etroit.svg">
+  <img id="large" src="large.svg" alt="Image selon la largeur" width="32" height="16">
+</picture>
+<p><button type="button" id="bouton">Bouton</button> <a href="#bas" id="bas">Un lien</a></p>
+</main>
+<script>
+  // La valeur est assemblée ici : écrite d'un bloc, elle serait dans la copie par le contenu de la page, pas par un en-tête.
+  document.cookie = 'visite=' + ['valeur', 'de', 'test'].join('-') + '; path=/';
+  const r = Math.random();
+  document.getElementById('hasard').textContent = 'hasard ' + r;
+  document.getElementById('bouton').textContent = 'Bouton ' + r.toFixed(4);
+  document.getElementById('jour').textContent = 'jour ' + new Date().toISOString().slice(0, 10);
+  document.getElementById('tiree').src = 'point.svg?r=' + r;
+  const debut = Date.now();
+  setTimeout(() => { document.getElementById('apres').textContent = 'ecart ' + (Date.now() - debut); }, 200);
+</script>
+</body>
+</html>

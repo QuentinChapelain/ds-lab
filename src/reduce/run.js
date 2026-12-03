@@ -15,6 +15,7 @@ import { measureRendered } from '../rendered/run.js';
 import { propose, mapping, rowKey, controlAfter, splitOf, brandOf, worstContrast, solidPairs, uncoveredValues, decisionKeysOrphelines, NON_STABILISE } from './propose.js';
 import { collectSheets } from '../browser/sheets.js';
 import { lancerChromium } from '../browser/lancement.js';
+import { direRefusees, nouveauContexte } from '../browser/copie.js';
 import { contradictionsIn } from '../brand/brand.js';
 import { simulatePage, installLive, captureDecision, touchedElements, capturePlein, FRAME } from '../browser/simulate.js';
 import { renderReview } from '../report/review.js';
@@ -38,6 +39,7 @@ import { cibleDeLaMarque } from '../tokens/cible.js';
  * @property {string} [sourcesPath]
  * @property {string} [referencesPath]  Dossier des références de npm run verify
  * @property {string[]} [temoins]  Pages témoins, hors de la table
+ * @property {string} [copie]  Copie des pages (D109) : chaque demande y est servie, rien ne part sur le réseau
  * @property {{ width: number, height: number }} [viewport]
  * @property {number} [waitMs]
  * @property {string} [outRoot]
@@ -106,7 +108,9 @@ export async function runReduce(opts) {
   const results = [];
   try {
     for (const [host, hostUrls] of groupByHost(urls)) {
-      const context = await browser.newContext({ viewport, storageState: opts.storageState ?? undefined });
+      // Avec une copie des pages (D109), chaque page de l'hôte, témoins compris, doit y être.
+      const ouvertes = [...hostUrls, ...witnessUrls.filter((w) => new URL(w).host === host)];
+      const context = await nouveauContexte(browser, { viewport, storageState: opts.storageState ?? undefined }, opts.copie, ouvertes);
       // Un fond qui porte l'onSolid de son échelle est un plein.
       const solid = solidPairs(target);
       const agg = createRenderedAggregator({ solid });
@@ -255,7 +259,7 @@ export async function runReduce(opts) {
           .map((r) => ({ family, r, decision: r.class === 'décision', others: /** @type {any[]} */ ([]), touched: /** @type {any[]} */ ([]) })),
       );
       // R-8 : captures des versions en densité 2, dans un contexte à part (les pages entières restent en densité 1).
-      const sharp = pending.length || pleins.length ? await browser.newContext({ viewport, storageState: opts.storageState ?? undefined, deviceScaleFactor: FRAME.scale }) : null;
+      const sharp = pending.length || pleins.length ? await nouveauContexte(browser, { viewport, storageState: opts.storageState ?? undefined, deviceScaleFactor: FRAME.scale }, opts.copie, hostUrls) : null;
       for (const url of sharp ? hostUrls : []) {
         log(`versions → ${url}`);
         const page = await /** @type {any} */ (sharp).newPage();
@@ -302,6 +306,8 @@ export async function runReduce(opts) {
             const w = worstContrast(rendered.usages, r, v.value, map.colors ?? {});
             if (w) v.contrast = w;
           }
+      direRefusees(context, log);
+      if (sharp) direRefusees(sharp, log);
       await sharp?.close();
       await context.close();
       const stamp = stampOf(now);

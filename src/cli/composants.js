@@ -30,6 +30,7 @@ Options :
   --viewport <LxH>           fenêtre (défaut : 1366x900) ; une seule largeur par constat
   --wait-ms <ms>             délai après load et networkidle (défaut : ${DEFAULT_WAIT_MS})
   --storage-state <fichier>  session enregistrée par npm run login (.auth/<nom>.json)
+  --copie <dossier>          copie des pages posée par npm run figer : les pages y sont lues, pas sur le réseau
   --out <dossier>            racine des sorties (défaut : local/composants)
   --avancement <fichier>     note l'état du relevé (en cours, fait, pas fait), pour l'écran de la mesure du parcours
   -h, --help                 cette aide`;
@@ -47,6 +48,7 @@ export function parseComposantsArgs(argv) {
       viewport: { type: 'string', default: '1366x900' },
       'wait-ms': { type: 'string', default: String(DEFAULT_WAIT_MS) },
       'storage-state': { type: 'string' },
+      copie: { type: 'string' },
       out: { type: 'string', default: 'local/composants' },
       avancement: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
@@ -72,6 +74,7 @@ export function parseComposantsArgs(argv) {
       viewport: { width: Number(vp[1]), height: Number(vp[2]) },
       waitMs,
       storageState: values['storage-state'],
+      copie: values.copie,
       outRoot: String(values.out),
     },
   };
@@ -85,8 +88,8 @@ async function main() {
   }
   const { options } = parsed;
   const av = parsed.avancement;
-  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108).
-  await assurerSiteDemo(options.addresses);
+  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108) ; une copie des pages ne le demande pas (D109).
+  if (!options.copie) await assurerSiteDemo(options.addresses);
   if (av) noterReleve(av, options.outRoot, 'en cours');
   /** @type {Awaited<ReturnType<typeof runComposants>>} */
   let r;

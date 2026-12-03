@@ -13,6 +13,7 @@ import { lireJson } from '../lib/fichiers.js';
 import { gotoAndSettle, DEFAULT_WAIT_MS } from '../browser/navigate.js';
 import { lancerChromium } from '../browser/lancement.js';
 import { releverPieces, capturer } from '../browser/composants.js';
+import { direRefusees, nouveauContexte } from '../browser/copie.js';
 import { pageName } from '../verify/reference.js';
 import { stampOf, freeOutputDir } from '../report/json.js';
 import { ecrireConstat } from '../report/constat.js';
@@ -57,6 +58,7 @@ const dateDe = (d) => stampOf(d).replace(/T(\d\d)(\d\d)$/, ' $1:$2');
  * @property {{ width: number, height: number }} [viewport]
  * @property {number} [waitMs]
  * @property {string} [storageState]
+ * @property {string} [copie]          copie des pages (D109) : chaque demande y est servie, rien ne part sur le réseau
  * @property {string} [outRoot]        défaut : local/composants
  * @property {Date} [now]
  * @property {(m: string) => void} [log]
@@ -83,7 +85,7 @@ export async function runComposants(opts) {
   const browser = await lancerChromium();
   try {
     // Captures à densité 2, nettes sur un téléphone ; les mesures sont en px CSS, la densité ne les change pas (D47).
-    const context = await browser.newContext({ viewport, deviceScaleFactor: DENSITE, storageState: storageState ?? undefined });
+    const context = await nouveauContexte(browser, { viewport, deviceScaleFactor: DENSITE, storageState: storageState ?? undefined }, opts.copie, urls);
     /** @type {Map<number, import('playwright-core').Page>} */
     const onglets = new Map();
     for (const [i, url] of urls.entries()) {
@@ -134,6 +136,7 @@ export async function runComposants(opts) {
         log(`${pages[l.page].adresse} : image de « ${l.nom || l.selecteur} » non prise (${raison})`);
       }
     }
+    direRefusees(context, log);
     const constat = construireConstat(brut, decisions, { nom: opts.nom });
     const dir = await freeOutputDir(outRoot, hotes[0], stampOf(now));
     const fichiers = await ecrireConstat(dir, brut, constat, images);

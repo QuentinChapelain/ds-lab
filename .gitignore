@@ -151,6 +151,9 @@ vite.config.ts.timestamp-*
 # ds-lab : jamais versionnés
 .auth/
 local/
+# Copie des pages d'une partie (D109) : les réponses d'un site, jamais versionnées
+copie-des-pages/
+*.har
 
 # Atelier : version construite de Storybook
 storybook-static/

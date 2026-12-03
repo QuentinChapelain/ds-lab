@@ -33,6 +33,8 @@ const USAGE = `Usage : npm run reduce -- <adresse> [<chemins…>] --target <cibl
   --temoins <adresses>       pages témoins (option répétable, adresses séparées par des virgules, relatives
                              à la première adresse) : hors de la table, la table y est simulée (couplages
                              compris) ; références avec --references ; section « Pages témoins » de migration.md
+  --copie <dossier>          copie des pages posée par npm run figer : les pages y sont lues, pas sur le réseau
+                             (--live, lui, ouvre le site en direct)
   --live                     après la revue, ouvre la première adresse dans une fenêtre avec une barre
                              avant / après et un interrupteur par famille ; fermer la fenêtre pour finir
   --out <dossier>            racine des sorties (défaut : local/reductions)
@@ -58,6 +60,7 @@ export function parseReduceArgs(argv) {
       sources: { type: 'string' },
       references: { type: 'string' },
       temoins: { type: 'string', multiple: true },
+      copie: { type: 'string' },
       viewport: { type: 'string', default: '1366x900' },
       out: { type: 'string', default: 'local/reductions' },
       live: { type: 'boolean', default: false },
@@ -81,6 +84,7 @@ export function parseReduceArgs(argv) {
       sourcesPath: values.sources,
       referencesPath: values.references,
       temoins: (values.temoins ?? []).flatMap((x) => String(x).split(',')).map((x) => x.trim()).filter(Boolean),
+      copie: values.copie,
       viewport: { width: Number(vp[1]), height: Number(vp[2]) },
       outRoot: String(values.out),
       live: !!values.live,
@@ -94,8 +98,8 @@ async function main() {
     console.log(USAGE);
     return 0;
   }
-  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108).
-  await assurerSiteDemo(parsed.options.addresses);
+  // Le site fictif, lancé à la demande s'il est visé et ne répond pas (D108) ; une copie des pages ne le demande pas (D109).
+  if (!parsed.options.copie) await assurerSiteDemo(parsed.options.addresses);
   const results = await runReduce({ ...parsed.options, log: (m) => console.log(m) });
   for (const r of results) {
     console.log(`\n${r.host} : ${r.files.join(', ')}`);

@@ -10,6 +10,8 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { lireAvancement } from '../lib/avancement.js';
+import { resolveAddresses } from '../lib/addresses.js';
+import { COPIE_DES_PAGES, manifesteDe, pagesAbsentes } from '../browser/copie.js';
 import { lireJson } from '../lib/fichiers.js';
 import { sourcesEtrangeres } from '../lib/sources.js';
 import { deNom, liste } from '../lib/format.js';
@@ -265,6 +267,12 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
   const href = (p) => `/sorties/${relative(sorties, p).split(/[\\/]/).map(encodeURIComponent).join('/')}`;
   /** Adresses d'une commande sur un site : la première page en entier, les autres en chemin. @param {Site} s */
   const adresses = (s) => [q(s.origine + (s.pages[0] ?? '/')), ...s.pages.slice(1).map(q)].join(' ');
+  /** La copie des pages d'un site, dans le dossier du projet, hors de sorties/ (D109). @param {Site} s */
+  const copieDe = (s) => join(projet.dossier, COPIE_DES_PAGES, s.id);
+  /** La copie a chaque page du site. @param {Site} s */
+  const copieComplete = (s) => s.pages.length > 0 && !pagesAbsentes(copieDe(s), resolveAddresses([s.origine + (s.pages[0] ?? '/'), ...s.pages.slice(1)])).length;
+  /** « --copie » pour une commande d'après la mesure, quand la copie existe ; une partie d'avant D109 reste en direct. @param {Site} s */
+  const surLaCopie = (s) => (manifesteDe(copieDe(s)) ? ` --copie ${c(copieDe(s))}` : '');
   const decisionsComposants = join(sorties, 'decisions-composants.json');
   const fichierDecisions = join(sorties, 'decisions.json');
 
@@ -330,8 +338,9 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
     main: 'outil',
     action: aMesurer ? (unSite ? 'lancer la mesure' : `lancer la mesure du site ${aMesurer.id}`) : null,
     // L'audit d'abord, page par page, puis le relevé des composants : l'ordre des lignes de « Où j'en suis » (D93).
+    // Les pages figées d'abord, quand la copie manque ou n'a pas toutes les pages du site ; puis tout lit la copie (D109).
     commande: aMesurer
-      ? `npm run audit -- ${adresses(aMesurer)}${projet.sources ? ` --sources ${c(projet.sources)}` : ''} --out ${c(join(sorties, 'audit', aMesurer.id))} --avancement ${c(join(sorties, AVANCEMENT))} && npm run composants -- ${adresses(aMesurer)} --out ${c(join(sorties, 'composants', aMesurer.id))} --nom ${q(projet.produit)}${projet.signatures ? ` --signatures ${c(projet.signatures)}` : ''}${existsSync(decisionsComposants) ? ` --decisions ${c(decisionsComposants)}` : ''} --avancement ${c(join(sorties, AVANCEMENT))}`
+      ? `${copieComplete(aMesurer) ? '' : `npm run figer -- ${adresses(aMesurer)} --copie ${c(copieDe(aMesurer))} && `}npm run audit -- ${adresses(aMesurer)}${projet.sources ? ` --sources ${c(projet.sources)}` : ''} --copie ${c(copieDe(aMesurer))} --out ${c(join(sorties, 'audit', aMesurer.id))} --avancement ${c(join(sorties, AVANCEMENT))} && npm run composants -- ${adresses(aMesurer)} --copie ${c(copieDe(aMesurer))} --out ${c(join(sorties, 'composants', aMesurer.id))} --nom ${q(projet.produit)}${projet.signatures ? ` --signatures ${c(projet.signatures)}` : ''}${existsSync(decisionsComposants) ? ` --decisions ${c(decisionsComposants)}` : ''} --avancement ${c(join(sorties, AVANCEMENT))}`
       : null,
     fait: unSite ? (constats[0].constat ? chiffres(constats[0].constat) : null) : `${nombre(aConstat.length, 'site mesuré', 'sites mesurés')} sur ${sites.length}`,
     lignes: constats.map((x) =>
@@ -430,7 +439,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
   const resolver = premier.dossierMarque ? join(premier.dossierMarque, RESOLVER) : null;
   const reduire = (/** @type {boolean} */ avecDecisions) =>
     resolver && projet.cible
-      ? `npm run reduce -- ${adresses(premier)} --target ${c(projet.cible)} --tokens ${c(resolver)} --brand-colors${projet.sources ? ` --sources ${c(projet.sources)}` : ''}${avecDecisions ? ` --decisions ${c(fichierDecisions)}` : ''} --references ${c(join(sorties, 'references'))} --out ${c(join(sorties, 'reductions'))}`
+      ? `npm run reduce -- ${adresses(premier)} --target ${c(projet.cible)} --tokens ${c(resolver)} --brand-colors${projet.sources ? ` --sources ${c(projet.sources)}` : ''}${avecDecisions ? ` --decisions ${c(fichierDecisions)}` : ''} --references ${c(join(sorties, 'references'))} --out ${c(join(sorties, 'reductions'))}${surLaCopie(premier)}`
       : null;
   const revue = red && existsSync(join(red.chemin, 'revue.html')) ? join(red.chemin, 'revue.html') : null;
   /** @type {Etape} */
@@ -495,7 +504,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
   const valide = !!verdict && existsSync(fValide) && lireJson(fValide).verification === ver?.nom;
   const lignesVerdict = /** @type {any[]} */ (verdict?.lignes ?? []);
   const arrivees = lignesVerdict.filter((l) => l.etat === 'arrivée').length;
-  const prouver = `npm run verify -- ${adresses(premier)} --reference ${c(join(sorties, 'references'))}${projet.sources ? ` --sources ${c(projet.sources)}` : ''} --ajout ${c(dossierAjout)} --out ${c(join(sorties, 'verify'))}`;
+  const prouver = `npm run verify -- ${adresses(premier)} --reference ${c(join(sorties, 'references'))}${projet.sources ? ` --sources ${c(projet.sources)}` : ''} --ajout ${c(dossierAjout)} --out ${c(join(sorties, 'verify'))}${surLaCopie(premier)}`;
   const arriveesSur = `${nombre(arrivees, 'changement arrivé', 'changements arrivés')} sur ${lignesVerdict.length}`;
   /** @type {Etape} */
   const livraison = {
@@ -516,7 +525,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
         : !valide
           ? 'regarder l’avant et après, puis valider le rendu'
           : `dire ce qui est vérifié et ce qui n’est pas arrivé, sans rien ouvrir : ${nombre(lignesVerdict.length - arrivees, 'changement n’est pas arrivé', 'changements ne sont pas arrivés')}`,
-    commande: !aManifeste ? (red ? `npm run ajout -- --modifications ${c(join(red.chemin, 'modifications.json'))} --sortie ${c(dossierAjout)}` : null) : !verdict ? prouver : null,
+    commande: !aManifeste ? (red ? `npm run ajout -- --modifications ${c(join(red.chemin, 'modifications.json'))} --sortie ${c(dossierAjout)}${surLaCopie(premier)}` : null) : !verdict ? prouver : null,
     fait: verdict ? `${arriveesSur}, ${nombre(verdict.pages?.length ?? 0, 'page', 'pages')}` : aManifeste ? 'feuilles ajoutées, pas encore prouvées' : null,
     lignes: [],
     ecran: null,

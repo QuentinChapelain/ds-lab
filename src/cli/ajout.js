@@ -23,6 +23,7 @@ const USAGE = `Usage : npm run ajout -- --modifications <fichier> --sortie <doss
   --sortie <dossier>         où écrire les feuilles ajoutées, tokens.css, pertes.md et feuilles-ajoutees.json
   --origine <adresse>        site intact, servi (défaut : <schéma>://<hôte> de modifications.json)
   --storage-state <fichier>  session enregistrée par npm run login
+  --copie <dossier>          copie des pages posée par npm run figer : pages et feuilles y sont lues, pas sur le réseau
   -h, --help                 cette aide
 
   Fenêtre : celle de modifications.json (la réduction).
@@ -37,6 +38,7 @@ async function main() {
       sortie: { type: 'string' },
       origine: { type: 'string' },
       'storage-state': { type: 'string' },
+      copie: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -50,6 +52,7 @@ async function main() {
   const r = await feuillesAjoutees(mods, {
     origine: values.origine,
     storageState: values['storage-state'],
+    copie: values.copie,
   });
   const sortie = resolve(values.sortie);
   const ecrits = await ecrireAjouts(r, sortie);

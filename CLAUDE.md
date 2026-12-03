@@ -36,6 +36,7 @@ npm run parcours -- <projet.json> [--servir] [--passer <écran>] [--revenir]   �
 npm run parties -- [<dossier>]   pose le dossier des parties, une fois, sans rien effacer (défaut : DS_LAB_PARTIES, ou ~/ds-lab-parties) ; chaque discussion ouverte depuis lui a sa partie
 npm run partie -- [--demo | --garder | --supprimer | --arreter]   la partie de la discussion en cours (DS_LAB_SESSION) : la retrouve ou la pose, dit son titre, son site et sa marque ; démo, gardée, supprimée, son parcours arrêté
 npm run serveurs -- [--arreter] [<dossier>]   les parties et ce qui tourne (port, depuis quand, version du code) ; --arreter arrête les orphelins
+npm run figer -- <adresse> [<chemin>…] --copie <dossier>   garde une copie des pages, que audit, composants, reduce, ajout et verify lisent avec --copie, sans réseau (D109)
 npm run jeu -- <dossier>   pose le dossier de jeu, branché sur ce clone, ou le remet à son départ
 npm run projet -- <dossier>   pose un dossier de projet neutre, pour jouer le parcours sur un site réel, ou le remet à son départ
 npm run skill            réécrit les textes de skill/ds-lab/ après un changement de docs/regles.md ou de docs/techniques/

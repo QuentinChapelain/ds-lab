@@ -10,6 +10,7 @@ import { loadSources } from '../lib/sources.js';
 import { gotoAndSettle, navigationWarnings, DEFAULT_WAIT_MS, NETWORK_IDLE_TIMEOUT_MS } from '../browser/navigate.js';
 import { collectSheets } from '../browser/sheets.js';
 import { lancerChromium } from '../browser/lancement.js';
+import { direRefusees, nouveauContexte } from '../browser/copie.js';
 import { dedupeSheets, analyzeDeclared } from '../declared/analyze.js';
 import { createRenderedAggregator } from '../rendered/aggregate.js';
 import { relever, verser } from '../rendered/run.js';
@@ -28,6 +29,7 @@ const PKG = JSON.parse(await readFile(new URL('../../package.json', import.meta.
  * @property {boolean} [trace]          --trace-rendered
  * @property {boolean} [states]         états forcés hover, focus, active (défaut : oui ; --no-states pour les couper)
  * @property {string} [v1ScriptPath]
+ * @property {string} [copie]          copie des pages (D109) : chaque demande y est servie, rien ne part sur le réseau
  * @property {string} [outRoot]        défaut : local/audits
  * @property {Date} [now]
  * @property {(msg: string) => void} [log]
@@ -100,7 +102,7 @@ export async function runAudit(opts) {
   const results = [];
   try {
     for (const [host, hostUrls] of groupByHost(urls)) {
-      const context = await browser.newContext({ viewport, storageState: storageState ?? undefined });
+      const context = await nouveauContexte(browser, { viewport, storageState: storageState ?? undefined }, opts.copie, hostUrls);
       /** @type {any[]} */
       const pages = [];
       /** @type {{ pageUrl: string, sheets: import('../browser/sheets.js').CollectedSheet[] }[]} */
@@ -164,6 +166,7 @@ export async function runAudit(opts) {
         onPage(url, meta.error ? 'pas mesurée' : 'mesurée');
         pages.push(meta);
       }
+      direRefusees(context, (t) => warnings.push({ text: t, tag: '[F]' }));
       await context.close();
 
       const firstOk = pages.find((p) => !p.error);
