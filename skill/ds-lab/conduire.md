@@ -146,7 +146,7 @@ Les règles rangent un bouton ou un lien par sa structure ; elles ne savent pas 
   - les pièces qui sont un autre composant : `--pieces <id>,<id> --composant <nom> --motif "<phrase>"`, le nom pris dans la liste que donne la commande (Pagination, FilterChip, NavLink…) ;
   - un groupe où l'on ne voit qu'un composant : `--groupe "<type>" --motif "<phrase>"` ;
   - ce qu'on ne reconnaît pas : `--pieces <id> --inconnu --motif "<phrase>"`. Ne jamais forcer un nom.
-- Le motif dit ce qu'on a vu, en une phrase courte (100 caractères au plus, la commande refuse au-delà), avec les mots de la page (« 1, 2, 3 et Suivante côte à côte dans la navigation Pages, la page courante marquée »). Chaque geste refait le constat ; recharger l'écran à la fin : chaque ligne dit qui a classé, la règle, l'IA ou l'humain.
+- Le motif dit ce qu'on a vu, en une phrase courte (100 caractères au plus, la commande refuse au-delà), avec les mots de la page (« 1, 2, 3 et Suivante côte à côte dans la navigation Pages, la page courante marquée »). Chaque geste refait le constat ; l'écran se recharge seul tant que des groupes ne sont pas classés, et dit en tête ceux qui attendent : chaque ligne dit qui a classé, la règle, l'IA ou l'humain.
 - Dans le résumé de la boîte, une demi-phrase : j'ai rangé ce que les règles ne savaient pas distinguer, c'est marqué à droite, et une correction se dit dans le chat.
 - Une correction tapée à tout moment (« les filtres sont des boutons », « ça c'est une pagination ») : le même geste, avec `--par designer`, sur les pièces qu'elle vise ; puis recharger l'écran, sans rien dire de plus qu'une phrase. Sa correction gagne toujours : l'IA ne la réécrit jamais, et une nouvelle mesure de la partie la retrouve.
 

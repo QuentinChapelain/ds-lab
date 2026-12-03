@@ -20,9 +20,17 @@
  *   CL8 une version n'est jamais sans image, même née d'un classement ;
  *   CL9 « Voir tous les composants » dit qui a classé, avec le motif, en HTML et en Markdown ;
  *   CL10 un motif de plus de 100 caractères est refusé à l'écriture ; un fichier déjà écrit se lit encore.
+ * La dette dit si le classement est fait, un piège par point, écrits avant le code :
+ *   CL11 l'écran dit ce qui attend, en tête des composants : les groupes que personne n'a regardés, par leur nombre et
+ *        leur nom, « pas encore classés », jamais « en cours » ;
+ *   CL12 l'écran se recharge seul toutes les 2 secondes tant que des groupes attendent, et s'arrête 5 minutes après la
+ *        fin de la mesure (la ligne reste, immobile) ; sans fin de mesure lue, ou revu, il ne se recharge pas ;
+ *   CL13 une partie sans groupe à classer ne dit rien et ne change pas, que la mesure soit fraîche ou non ;
+ *   CL14 docs/commandes.md dit la limite de 100 caractères du motif de npm run classer.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,7 +41,10 @@ import { construireConstat } from '../src/composants/constat.js';
 import { TYPES_A_CLASSER as TYPES_BOUTONS_LIENS, lireClassement, validerClassement } from '../src/composants/classement.js';
 import { appliquerGeste } from '../src/parcours/classer.js';
 import { detteDe } from '../src/parcours/dette.js';
-import { ligneDeComposant } from '../src/parcours/ecrans.js';
+import { ecranDeLaDette, ligneDeComposant } from '../src/parcours/ecrans.js';
+import { AVANCEMENT, calculerEtat } from '../src/parcours/etat.js';
+import { lireProjet } from '../src/parcours/projet.js';
+import { pageDuParcours } from '../src/parcours/page.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CLASSEMENT = join(ROOT, 'fixtures', 'marque-demo', 'classement.json');
@@ -185,4 +196,83 @@ test('CL10 un motif de plus de 100 caractères est refusé à l’écriture ; un
   assert.doesNotThrow(() => appliquerGeste(lireClassement(CLASSEMENT), { groupe: 'lien', motif: 'x'.repeat(100), par: 'ia' }, dossier, new Date()));
   const piece = { version: 'lien / Sans style / a', nom: 'Contact', chemin: 'footer.pied:1>nav.pied-liens:1>a:2' };
   assert.doesNotThrow(() => validerClassement({ pieces: [{ piece, composant: 'Link', par: 'ia', motif: long, date: '' }] }));
+});
+
+// La dette dit si le classement est fait : la partie de la dette (fixtures/parcours/constat), copiée.
+/** L'instant des pièges, fixe : l'écran ne dépend que de lui et des fichiers. */
+const MAINTENANT = Date.parse('2026-12-04T00:30:00Z');
+/** Cinq minutes, la durée choisie par Quentin (04/12/2026) ; le code a sa constante, le piège dit le chiffre. */
+const CINQ_MINUTES = 5 * 60 * 1000;
+const RECHARGE = /<meta http-equiv="refresh" content="2">/;
+/** Texte visible, balises ôtées. @param {string} html */
+const visible = (html) => html.replace(/<style>.*?<\/style>/s, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+/**
+ * L'état de la partie de la dette, avec des groupes à classer (ou aucun : le constat tel quel) et une mesure finie
+ * il y a `depuis` millisecondes (ou aucune fin lue : pas de fichier d'avancement).
+ * @param {{ aClasser?: string[], depuis?: number }} o
+ */
+const partie = ({ aClasser, depuis }) => {
+  const d = realpathSync(mkdtempSync(join(tmpdir(), 'ds-lab-attente-')));
+  cpSync(join(ROOT, 'fixtures', 'parcours', 'constat'), d, { recursive: true });
+  if (aClasser) {
+    const fc = join(d, 'sorties/composants/orbe/127.0.0.1_4173/2026-11-24T1330/constat.json');
+    const c = JSON.parse(readFileSync(fc, 'utf8'));
+    c.classement = { lu: false, aClasser };
+    writeFileSync(fc, JSON.stringify(c));
+  }
+  if (depuis !== undefined) {
+    const av = join(d, 'sorties', AVANCEMENT);
+    writeFileSync(av, '{ "pages": {}, "releves": {}, "raisons": {} }\n');
+    const t = (MAINTENANT - depuis) / 1000;
+    utimesSync(av, t, t);
+  }
+  const e = calculerEtat(lireProjet(join(d, 'projet.json')), { base: ROOT, maintenant: MAINTENANT });
+  assert.equal(e.moment, 'dette');
+  return e;
+};
+
+test('CL11 l’écran dit ce qui attend, en tête des composants : « pas encore classés », par leur nombre et leur nom', () => {
+  const h = pageDuParcours(partie({ aClasser: ['lien', 'bouton avec texte'], depuis: 60_000 }));
+  const composants = h.slice(h.indexOf('<h2 id="t-composants">'));
+  const t = visible(composants);
+  assert.ok(t.includes('2 groupes de boutons et de liens pas encore classés'), t.slice(0, 400));
+  assert.ok(t.includes('Link et Button'), t.slice(0, 400));
+  // En tête : avant la première ligne de composant.
+  assert.ok(composants.indexOf('pas encore classés') < composants.indexOf('<section class="rang empile">'), 'avant les lignes');
+  // L'outil ne sait pas si l'IA viendra : il ne promet rien.
+  assert.doesNotMatch(t, /en cours|bientôt|patiente/i);
+  const un = visible(pageDuParcours(partie({ aClasser: ['lien'], depuis: 60_000 })));
+  assert.ok(un.includes('1 groupe de boutons et de liens pas encore classé'), un);
+});
+
+test('CL12 l’écran se recharge seul tant que des groupes attendent, et s’arrête 5 minutes après la fin de la mesure', () => {
+  const aClasser = ['lien'];
+  assert.match(pageDuParcours(partie({ aClasser, depuis: 60_000 })), RECHARGE, 'la mesure finie il y a une minute');
+  assert.match(pageDuParcours(partie({ aClasser, depuis: CINQ_MINUTES - 1000 })), RECHARGE, 'juste avant cinq minutes');
+  // Passé cinq minutes : immobile, la ligne reste.
+  const tard = pageDuParcours(partie({ aClasser, depuis: CINQ_MINUTES + 1000 }));
+  assert.doesNotMatch(tard, /http-equiv="refresh"/);
+  assert.ok(visible(tard).includes('pas encore classé'), 'la ligne reste');
+  // Sans fin de mesure lue : immobile.
+  assert.doesNotMatch(pageDuParcours(partie({ aClasser })), /http-equiv="refresh"/);
+  // Tout classé : plus de rechargement, même la mesure fraîche.
+  assert.doesNotMatch(pageDuParcours(partie({ aClasser: [], depuis: 60_000 })), /http-equiv="refresh"/);
+  // Revu : jamais.
+  assert.doesNotMatch(ecranDeLaDette(partie({ aClasser, depuis: 60_000 }), { lecture: { temps: 'Mesurer', ecrans: [] } }), /http-equiv="refresh"/);
+});
+
+test('CL13 une partie sans groupe à classer ne dit rien et ne change pas', () => {
+  const sans = pageDuParcours(partie({}));
+  assert.doesNotMatch(visible(sans), /pas encore classé/);
+  assert.doesNotMatch(sans, /http-equiv="refresh"/);
+  // La mesure fraîche ou ancienne, aClasser vide ou absent : la même page, octet pour octet.
+  for (const o of [{ depuis: 60_000 }, { depuis: CINQ_MINUTES + 1000 }, { aClasser: [], depuis: 60_000 }, { aClasser: [] }])
+    assert.equal(pageDuParcours(partie(o)), sans, JSON.stringify(o));
+});
+
+test('CL14 docs/commandes.md dit la limite de 100 caractères du motif de npm run classer', () => {
+  const l = readFileSync(join(ROOT, 'docs', 'commandes.md'), 'utf8').split('\n').find((x) => x.startsWith('npm run classer'));
+  assert.ok(l, 'la ligne de npm run classer');
+  assert.match(l, /--motif[^;]*100 caractères au plus/);
 });

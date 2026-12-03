@@ -653,22 +653,30 @@ ${v.familles.map((f) => rang(f.compte, f.titre, f.note, f.valeurs.length ? (f.cl
 </div></section>`
     : '';
   const c = d.composants;
+  // Ce qui attend (D110) : les groupes que personne n'a regardés, « pas encore classés » ; l'outil ne sait pas si l'IA
+  // viendra, il ne promet rien. Aucun groupe : rien.
+  const n = c.aClasser.length;
+  const attente = n
+    ? `<div class="encart"><strong>${esc(`${nombre(n, 'groupe', 'groupes')} de boutons et de liens pas encore ${n > 1 ? 'classés' : 'classé'}`)}</strong><small>${esc(`${listeFr(c.aClasser)}.`)}</small></div>\n`
+    : '';
   const composants = `<section class="groupe" aria-labelledby="t-composants"><div class="titre-bloc"><h2 id="t-composants">Les composants</h2><a href="${esc(d.composantsHref)}">Voir tous les composants</a></div>
-<div class="empiles">
+${attente}<div class="empiles">
 ${c.types.map((t) => ligneDeComposant(t, d.captures)).join('\n')}
 </div>
 ${c.aussi.length ? `<p class="pied">À regarder aussi : ${esc(c.aussi.join(' '))}</p>` : ''}</section>`;
   const autres = d.autres.length
     ? `<p class="autres">Les autres sites, à part pour l’instant : ${d.autres.map((x) => `<a href="${esc(x.href)}">${esc(x.nom)}</a>`).join(', ')}.</p>`
     : '';
-  const n = d.pages.length;
+  const p = d.pages.length;
   return gabarit({
     titre: `La dette ${deNom(e.produit)}`,
     onglet: `La dette · ${e.produit}`,
-    phrase: `Mesurée sur ${n > 1 ? `${n} pages` : '1 page'}${e.unSite ? '' : ` ${deNom(d.site.nom ?? d.site.id)}`} : ${listeFr(d.pages.map(dansLaPhrase))}.`,
+    phrase: `Mesurée sur ${p > 1 ? `${p} pages` : '1 page'}${e.unSite ? '' : ` ${deNom(d.site.nom ?? d.site.id)}`} : ${listeFr(d.pages.map(dansLaPhrase))}.`,
     fil: filDe(e),
     lecture,
     corps: `<div class="blocs">\n${total}\n${valeurs}\n${composants}\n${autres}</div>`,
+    // Des groupes pas encore classés, la mesure finie depuis peu : il se recharge seul, comme la mesure (D110).
+    rafraichir: d.rechargee,
   });
 }
 

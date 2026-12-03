@@ -46,6 +46,12 @@ const ECRITS_DE_LA_MARQUE = ['roles.html', 'espacements.html', 'typo.html', 'jet
 export const PAGES_VALIDEES = 'pages.json';
 /** L'avancement de la mesure (D93) : écrit par l'audit et le relevé des composants, page par page, dans les sorties. */
 export const AVANCEMENT = 'avancement.json';
+/**
+ * Combien de temps l'écran de la dette se recharge seul après la fin de la mesure, tant que des groupes de boutons et
+ * de liens ne sont pas classés (D110) : 5 minutes, choisies par Quentin. La fin de la mesure est la dernière écriture
+ * du fichier d'avancement, que le classement ne touche jamais. Passé ce temps, l'écran reste immobile.
+ */
+export const ATTENTE_DU_CLASSEMENT = 5 * 60 * 1000;
 
 /** Le rendu validé (D86) : écrit à « Valider mon rendu », dans le chat (D92), avec la vérification regardée, dans les sorties. */
 export const RENDU_VALIDE = 'avant-apres.json';
@@ -104,7 +110,9 @@ function pagesValidees(sorties) {
  *   l'écart (D105) ; les changements du dernier contrôle ; les types de composants relevés, ceux qui ont des versions
  * @typedef {{ versions: number | null, valeurs: number | null, decisions: number | null, enAttente: number | null, reportes: number }} Chiffres  ce que citent les faits du moment
  * @typedef {import('./dette.js').Dette & { site: Site, pages: string[], valeursHref: string | null, composantsHref: string, captures: string,
- *   autres: { id: string, nom: string, href: string }[] }} Dette  la dette du premier site mesuré, au moment de la dette
+ *   autres: { id: string, nom: string, href: string }[], rechargee: boolean }} Dette  la dette du premier site mesuré, au moment de la dette ;
+ *   rechargee : l'écran se recharge seul, des groupes n'étant pas encore classés, la mesure finie depuis moins
+ *   d'ATTENTE_DU_CLASSEMENT (D110)
  * @typedef {{ produit: string, sites: Site[], sousTitre: string | null, unSite: boolean, etapes: Etape[], temps: { nom: string, etat: EtatEtape, etapes: CleEtape[] }[],
  *   courante: Etape, moment: 'pages' | 'mesure' | 'dette' | 'marque' | 'jetons' | 'fondations' | 'composants' | 'avant-apres' | 'ecran' | 'sans-ecran' | 'remise', dette: Dette | null,
  *   marque: { site: Site, lecture: import('./marque.js').Lecture, choix: import('./marque.js').Choix, apercu: import('./marque.js').Apercu, planche: string | null } | null, ecran: (Ecran & { etape: CleEtape, precedente: boolean }) | null,
@@ -255,12 +263,12 @@ const trie = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
 /**
  * Calcule l'état du parcours.
  * @param {Projet} projet
- * @param {{ base?: string, voir?: string | null }} [opts]  base : dossier depuis lequel les commandes proposées sont lancées
+ * @param {{ base?: string, voir?: string | null, maintenant?: number }} [opts]  base : dossier depuis lequel les commandes proposées sont lancées
  *   (défaut : le dossier courant) ; voir : un écran fait à revoir (D88), dont les données sont calculées même hors de
- *   son moment, sans rien changer d'autre à l'état
+ *   son moment, sans rien changer d'autre à l'état ; maintenant : l'instant du calcul, en millisecondes (les tests le fixent)
  * @returns {Etat}
  */
-export function calculerEtat(projet, { base = process.cwd(), voir = null } = {}) {
+export function calculerEtat(projet, { base = process.cwd(), voir = null, maintenant = Date.now() } = {}) {
   const { sites, sorties } = projet;
   const unSite = sites.length === 1;
   const premier = sites[0];
@@ -569,10 +577,16 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
     const fa = a && join(a.chemin, 'audit.json');
     const rapport = a && join(a.chemin, 'rapport.html');
     const dossier = /** @type {string} */ (premierEcran.html).replace(/[\\/][^\\/]+$/, '');
+    const d = detteDe({ constat: premierEcran.constat, audit: fa && existsSync(fa) ? lireJson(fa) : null });
+    // Des groupes pas encore classés : l'écran se recharge seul, comme pendant la mesure, jusqu'à ATTENTE_DU_CLASSEMENT
+    // après la fin de la mesure ; sans fin lue, il reste immobile (D110).
+    const av = join(sorties, AVANCEMENT);
+    const rechargee = d.composants.aClasser.length > 0 && existsSync(av) && maintenant - statSync(av).mtimeMs < ATTENTE_DU_CLASSEMENT;
     return {
       site: s,
       pages: s.pages.map((p) => s.noms[p] ?? p),
-      ...detteDe({ constat: premierEcran.constat, audit: fa && existsSync(fa) ? lireJson(fa) : null }),
+      ...d,
+      rechargee,
       valeursHref: rapport && existsSync(rapport) ? href(rapport) : null,
       composantsHref: href(/** @type {string} */ (premierEcran.html)),
       captures: href(dossier),
