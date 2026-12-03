@@ -12,6 +12,14 @@
  *   CL4 un fichier mal formé est refusé, sa ligne nommée : un composant hors de la table, un auteur inconnu, un motif
  *       absent ; un groupe regardé n'est plus à classer ;
  *   CL5 sans classement, rien ne change à l'écran : aucune ligne ne dit qui a classé.
+ * La ligne d'un composant se lit, écrits avant le code :
+ *   CL6 la ligne d'un composant, de haut en bas : le compte et le nom, puis le texte sur toute la largeur (versions,
+ *       emplois, qui a classé et pourquoi), puis les images, une par pièce ;
+ *   CL7 toutes les pièces d'un groupe de boutons ou de liens se voient : une image par pièce distincte à l'œil (même
+ *       texte et même apparence : une seule, avec son compte) ; au-delà de 24, la ligne compte le reste ;
+ *   CL8 une version n'est jamais sans image, même née d'un classement ;
+ *   CL9 « Voir tous les composants » dit qui a classé, avec le motif, en HTML et en Markdown ;
+ *   CL10 un motif de plus de 100 caractères est refusé à l'écriture ; un fichier déjà écrit se lit encore.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,9 +30,10 @@ import { fileURLToPath } from 'node:url';
 import { startFixtureServers } from './helpers/serveur.js';
 import { runComposants } from '../src/composants/run.js';
 import { construireConstat } from '../src/composants/constat.js';
-import { lireClassement, validerClassement } from '../src/composants/classement.js';
+import { TYPES_A_CLASSER as TYPES_BOUTONS_LIENS, lireClassement, validerClassement } from '../src/composants/classement.js';
 import { appliquerGeste } from '../src/parcours/classer.js';
 import { detteDe } from '../src/parcours/dette.js';
+import { ligneDeComposant } from '../src/parcours/ecrans.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CLASSEMENT = join(ROOT, 'fixtures', 'marque-demo', 'classement.json');
@@ -111,4 +120,69 @@ test('CL5 sans classement, l’écran ne dit pas qui a classé', () => {
   assert.equal(sans.classement.lu, false);
   assert.ok(sans.classement.aClasser.includes('bouton avec texte'));
   assert.ok(detteDe({ constat: sans, audit: null }).composants.types.every((t) => t.classe === null));
+});
+
+/** La ligne de la dette d'un type, par son nom du métier. @param {any} c @param {string} affiche */
+const ligneDette = (c, affiche) => {
+  const t = detteDe({ constat: c, audit: null }).composants.types.find((x) => x.affiche === affiche);
+  assert.ok(t, `aucune ligne ${affiche}`);
+  return t;
+};
+
+test('CL6 la ligne d’un composant : le compte et le nom, puis le texte sur toute la largeur, puis les images', () => {
+  const h = ligneDeComposant(ligneDette(constat, 'Pagination'), '/captures');
+  assert.match(h, /^<section class="rang empile">/);
+  const [cote, texte, preuve] = ['<div class="cote">', '<div class="texte">', '<div class="preuve">'].map((x) => h.indexOf(x));
+  assert.ok(cote >= 0 && cote < texte && texte < preuve, h);
+  // Le compte et le nom en haut ; le motif n'est pas dans la colonne du nom.
+  assert.match(h.slice(cote, texte), /<span class="n">2<\/span><h3>Pagination<\/h3>/);
+  assert.doesNotMatch(h.slice(cote, texte), /Proposé par/);
+  assert.match(h.slice(texte, preuve), /2 versions pour 4 emplois.*Proposé par l’IA : 1, 2, 3 et Suivante/s);
+  // Une image par pièce : 1, 2, 3, Suivante.
+  assert.equal(h.slice(preuve).match(/<img /g)?.length, 4);
+});
+
+test('CL7 toutes les pièces d’un groupe se voient, une image par pièce distincte ; au-delà de 24, le reste est compté', () => {
+  const boutons = [...TYPES_BOUTONS_LIENS, 'pagination', 'puce de filtre'];
+  for (const t of constat.types.filter((/** @type {any} */ x) => boutons.includes(x.nom))) {
+    assert.ok(t.pieces?.length, `${t.nom} : aucune pièce`);
+    for (const p of t.pieces) assert.ok(p.capture, `${t.nom} : « ${p.nom} » sans image`);
+    assert.equal(t.pieces.reduce((n, /** @type {any} */ p) => n + p.fois, 0) + (t.piecesEnPlus?.fois ?? 0), t.fois, t.nom);
+  }
+  assert.deepEqual(type('pagination').pieces.map((/** @type {any} */ p) => p.nom), ['1', '2', '3', 'Suivante']);
+  // Trente boutons de plus, tous différents : 24 se voient, le reste est compté.
+  const modele = ligne('Exporter en CSV');
+  const plus = Array.from({ length: 30 }, (_, i) => ({ ...modele, index: 900 + i, id: `p1-e${900 + i}`, nom: `Action ${i + 1}`, chemin: `${modele.chemin}>x:${i + 1}` }));
+  const avant = construireConstat(releve).types.find((t) => t.nom === 'bouton avec texte')?.pieces ?? [];
+  const c = construireConstat({ ...releve, lignes: [...releve.lignes, ...plus], captures: [...releve.captures, ...plus.map((x) => x.id)] });
+  const b = c.types.find((t) => t.nom === 'bouton avec texte');
+  assert.equal(b?.pieces.length, 24);
+  // Les plus employées d'abord, puis dans l'ordre de la page : les trente, vues une fois chacune, sont au bout.
+  assert.deepEqual(b?.piecesEnPlus, { pieces: avant.length + 30 - 24, fois: avant.length + 30 - 24 });
+  assert.match(ligneDeComposant(ligneDette(c, 'Button'), '/captures'), /et \d+ autres pièces/);
+});
+
+test('CL8 une version n’est jamais sans image, même née d’un classement', () => {
+  const avecOnglet = validerClassement({
+    pieces: [...lireClassement(CLASSEMENT).pieces, { piece: { version: 'bouton avec texte / Fait maison / filtre', nom: 'En attente', chemin: 'main.panneau:1>div.filtres:2>button.filtre:3' }, composant: 'Tab', par: 'designer', motif: 'un onglet', date: '' }],
+  });
+  for (const c of [constat, construireConstat(releve, undefined, { classement: avecOnglet })])
+    for (const t of c.types) for (const v of t.versions) assert.ok(v.capture || v.imageTombee, `${t.nom} : version « ${v.nom} » sans image`);
+});
+
+test('CL9 « Voir tous les composants » dit qui a classé, avec le motif', async () => {
+  const html = await readFile(join(dossier, 'constat.html'), 'utf8');
+  const md = await readFile(join(dossier, 'constat.md'), 'utf8');
+  const dit = 'Proposé par l’IA : 1, 2, 3 et Suivante côte à côte dans la navigation « Pages ».';
+  assert.ok(html.includes(dit), 'constat.html');
+  assert.ok(md.includes(dit), 'constat.md');
+  assert.ok(md.includes('Classé : '), 'constat.md, Button : la règle et l’humain');
+});
+
+test('CL10 un motif de plus de 100 caractères est refusé à l’écriture ; un fichier déjà écrit se lit encore', () => {
+  const long = 'x'.repeat(101);
+  assert.throws(() => appliquerGeste(lireClassement(CLASSEMENT), { groupe: 'lien', motif: long, par: 'ia' }, dossier, new Date()), /--motif : 100 caractères au plus \(101\)/);
+  assert.doesNotThrow(() => appliquerGeste(lireClassement(CLASSEMENT), { groupe: 'lien', motif: 'x'.repeat(100), par: 'ia' }, dossier, new Date()));
+  const piece = { version: 'lien / Sans style / a', nom: 'Contact', chemin: 'footer.pied:1>nav.pied-liens:1>a:2' };
+  assert.doesNotThrow(() => validerClassement({ pieces: [{ piece, composant: 'Link', par: 'ia', motif: long, date: '' }] }));
 });

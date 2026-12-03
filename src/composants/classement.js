@@ -43,6 +43,37 @@ export const COMPOSANTS_CLASSABLES = /** @type {Record<string, string>} */ (
 
 const CLES = new Set(['$comment', 'groupes', 'pieces']);
 
+/** Un motif tient en une phrase courte : au plus tant de caractères, contrôlés à l'écriture (un fichier déjà écrit se lit encore). */
+export const MOTIF_MAX = 100;
+
+/** Qui, dit à l'écran. */
+const QUI = /** @type {Record<string, string>} */ ({ ia: 'l’IA', designer: 'toi' });
+
+/** @param {number} n @param {string} un @param {string} plusieurs */
+const nombre = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
+
+/**
+ * Qui a classé un type, en une phrase (D110) : la règle, l'IA (« proposé par l'IA »), toi, avec le motif ; ce que
+ * l'IA ne reconnaît pas. Le même texte pour l'écran de la dette et le constat.
+ * @param {ReturnType<typeof classementDuType> | undefined} c
+ * @returns {string | null}
+ */
+export function classeDite(c) {
+  if (!c) return null;
+  const n = c.regle + c.ia + c.designer;
+  const motifs = c.motifs.map((m) => m.motif);
+  const qui =
+    c.regle === n ? 'Classé par la règle'
+    : c.ia === n ? 'Proposé par l’IA'
+    : c.designer === n ? 'Classé par toi'
+    : `Classé : ${[c.regle ? `${c.regle} par la règle` : '', c.ia ? `${c.ia} proposé${c.ia > 1 ? 's' : ''} par l’IA` : '', c.designer ? `${c.designer} par toi` : ''].filter(Boolean).join(', ')}`;
+  const vu = c.groupe && c.regle === n ? ` ; vu par ${QUI[c.groupe.par]} : ${c.groupe.motif}` : '';
+  const inconnues = c.inconnues.length
+    ? ` ${c.inconnues[0].par === 'ia' ? 'L’IA ne reconnaît pas' : 'Tu ne reconnais pas'} ${nombre(c.inconnues.length, 'pièce', 'pièces')} : ${[...new Set(c.inconnues.map((x) => x.motif))].join(' ; ')}.`
+    : '';
+  return `${qui}${motifs.length ? ` : ${motifs.join(' ; ')}` : ''}${vu}.${inconnues}`;
+}
+
 /** @param {unknown} s */
 const texte = (s) => typeof s === 'string' && s.trim() !== '';
 

@@ -63,15 +63,27 @@ const imageTombee = (id, releve) => {
 /** @param {number} n @param {string} un @param {string} plusieurs */
 const accord = (n, un, plusieurs) => `${n} ${n < 2 ? un : plusieurs}`;
 
+/** Un bouton ou un lien du relevé. @param {import('./pieces.js').Ligne} l */
+const actionnable = (l) => l.sorte === 'role' && (l.role === 'button' || l.role === 'link');
+
+/** Deux pièces pareilles à l'œil : même texte, même apparence (D110). @param {import('./pieces.js').Ligne} l */
+const vueDe = (l) => JSON.stringify([(l.nom ?? '').trim(), apparenceDe(l.mesures)]);
+
+/** Au plus tant de pièces montrées sur la ligne d'un groupe ; les autres sont comptées. */
+const PIECES_MONTREES = 24;
+
 /**
  * Vue d'une version, ou d'un bloc : première occurrence, apparences dans l'ordre où elles paraissent, pages.
  * @param {{ id: string, page: number, apparence: string, mesures: import('../browser/composants.js').Mesures, ligne: import('./pieces.js').Ligne }[]} occ
  * @param {ReleveFichier} releve @param {Set<string>} captures
+ * @param {Map<string, string>} [images]  l'image de chaque pièce pareille à l'œil (D110), par `vueDe`
  */
-function vue(occ, releve, captures) {
+function vue(occ, releve, captures, images = new Map()) {
   const premiere = occ[0];
-  // Une version née d'un classement (D110) peut commencer par une pièce sans image : l'image d'une autre de ses pièces.
-  const montree = captures.has(premiere.id) || releve.capturesTombees?.some((x) => x.id === premiere.id) ? premiere : (occ.find((o) => captures.has(o.id)) ?? premiere);
+  // Une version née d'un classement (D110) peut commencer par une pièce sans image : l'image d'une autre de ses pièces,
+  // ou celle d'une pièce pareille à l'œil. Une version n'est jamais sans image, sauf une image tombée (D104).
+  const montree = captures.has(premiere.id) || releve.capturesTombees?.some((x) => x.id === premiere.id) ? premiere : occ.find((o) => captures.has(o.id));
+  const pareille = montree ? null : (occ.filter((o) => actionnable(o.ligne)).map((o) => images.get(vueDe(o.ligne))).find(Boolean) ?? null);
   /** @type {Map<string, VueApparence>} */
   const apparences = new Map();
   for (const o of occ) {
@@ -82,7 +94,7 @@ function vue(occ, releve, captures) {
   return {
     fois: occ.length,
     pages: [...new Set(occ.map((o) => o.page))].sort((a, b) => a - b).map((p) => releve.pages[p].nom),
-    capture: chemin(montree.id, captures),
+    capture: montree ? chemin(montree.id, captures) : pareille,
     ...imageTombee(premiere.id, releve),
     apparences: [...apparences.values()],
     code: { classes: premiere.ligne.classes, endroit: premiere.ligne.endroit, selecteur: premiere.ligne.selecteur, extrait: premiere.ligne.extrait },
@@ -91,18 +103,37 @@ function vue(occ, releve, captures) {
 
 /**
  * @param {import('./pieces.js').Occurrence[]} occ  occurrences d'un type, dans l'ordre du relevé
- * @param {ReleveFichier} releve @param {Set<string>} captures
+ * @param {ReleveFichier} releve @param {Set<string>} captures @param {Map<string, string>} [images]
  * @returns {VueVersion[]}
  */
-function versionsDe(occ, releve, captures) {
+function versionsDe(occ, releve, captures, images) {
   /** @type {Map<string, import('./pieces.js').Occurrence[]>} */
   const parVersion = new Map();
   for (const o of occ) parVersion.set(o.version, [...(parVersion.get(o.version) ?? []), o]);
   const vs = [...parVersion]
-    .map(([nom, os]) => ({ nom, origine: os[0].origine.libelle, origineCle: os[0].origine.cle, nomCode: os[0].origine.nom, rattache: os.some((o) => o.rattache), ...vue(os, releve, captures), defauts: defauts(os) }))
+    .map(([nom, os]) => ({ nom, origine: os[0].origine.libelle, origineCle: os[0].origine.cle, nomCode: os[0].origine.nom, rattache: os.some((o) => o.rattache), ...vue(os, releve, captures, images), defauts: defauts(os) }))
     .sort((a, b) => b.fois - a.fois || a.nom.localeCompare(b.nom, 'fr'));
   const diffs = differences(vs);
   return vs.map((v, i) => ({ ...v, mention: mention(vs, i), differences: diffs[i] }));
+}
+
+/**
+ * Les boutons et les liens d'un type, une fois par pièce pareille à l'œil : son nom, ses emplois, son image ; les plus
+ * employés d'abord, puis dans l'ordre du relevé (D110).
+ * @param {import('./pieces.js').Occurrence[]} occ @param {Map<string, string>} images
+ * @returns {{ nom: string, fois: number, capture: string | null }[]}
+ */
+function piecesDe(occ, images) {
+  /** @type {Map<string, { nom: string, fois: number, capture: string | null }>} */
+  const m = new Map();
+  for (const o of occ) {
+    if (!actionnable(o.ligne)) continue;
+    const k = vueDe(o.ligne);
+    const p = m.get(k);
+    if (p) p.fois++;
+    else m.set(k, { nom: (o.nom ?? '').trim(), fois: 1, capture: images.get(k) ?? null });
+  }
+  return [...m.values()].map((p, i) => ({ p, i })).sort((a, b) => b.p.fois - a.p.fois || a.i - b.i).map((x) => x.p);
 }
 
 /** Ordre du relevé : page, puis rang. @param {{ page: number, ligne: { index: number } }} a @param {{ page: number, ligne: { index: number } }} b */
@@ -116,6 +147,10 @@ const ordre = (a, b) => a.page - b.page || a.ligne.index - b.ligne.index;
  */
 export function construireConstat(releve, decisions = { garder: [], blocs: [] }, { nom, classement } = {}) {
   const captures = new Set(releve.captures ?? []);
+  // L'image de chaque bouton ou lien pareil à l'œil, gabarit compris : la première photographiée (D110).
+  /** @type {Map<string, string>} */
+  const images = new Map();
+  for (const l of releve.lignes) if (actionnable(l) && captures.has(l.id) && !images.has(vueDe(l))) images.set(vueDe(l), `captures/${l.id}.png`);
   const vues = releve.pages.map((p, i) => ({ ...p, i })).filter((p) => !p.erreur);
   const nbPages = vues.length;
   const premierePage = vues[0]?.i ?? 0;
@@ -173,7 +208,8 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
 
   const types = [...parType]
     .map(([nom, t]) => {
-      const versions = versionsDe(t.comptes, releve, captures);
+      const versions = versionsDe(t.comptes, releve, captures, images);
+      const pieces = piecesDe(t.comptes, images);
       const plusGrand = versions.length ? versions[0].fois : 0;
       const g = garder.get(nom);
       const garde = g && versions.some((v) => v.nom === g) ? g : null;
@@ -182,7 +218,10 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
         fois: t.comptes.length,
         sourceUnique: { x: plusGrand, y: t.comptes.length, plusRepandues: versions.filter((v) => v.fois === plusGrand).map((v) => v.nom) },
         versions,
-        gabarit: { elements: t.gabarit.length, versions: versionsDe(t.gabarit, releve, captures).map((v) => ({ ...v, pages: vues.map((p) => p.nom) })) },
+        // Chaque bouton ou lien pareil à l'œil, une image chacun, les plus employés d'abord ; au-delà, compté (D110).
+        pieces: pieces.slice(0, PIECES_MONTREES),
+        piecesEnPlus: { pieces: Math.max(0, pieces.length - PIECES_MONTREES), fois: pieces.slice(PIECES_MONTREES).reduce((n, p) => n + p.fois, 0) },
+        gabarit: { elements: t.gabarit.length, versions: versionsDe(t.gabarit, releve, captures, images).map((v) => ({ ...v, pages: vues.map((p) => p.nom) })) },
         garder: garde,
         ...aFaireDuType({ fois: t.comptes.length, versions, garder: garde }),
         classement: classementDuType(t.comptes, classement, nom),
@@ -256,6 +295,15 @@ export function aCapturer(releve) {
   };
   for (const t of c.types) for (const v of [...t.versions, ...t.gabarit.versions]) ajouter(v);
   for (const b of c.nonIdentifies) ajouter(b);
+  // Chaque bouton ou lien pareil à l'œil, gabarit compris, une fois : un classement vient après la mesure, et toutes
+  // les pièces d'un groupe doivent pouvoir se voir (D110).
+  /** @type {Set<string>} */
+  const pareilles = new Set([...ids].map((id) => releve.lignes.find((l) => l.id === id)).filter((l) => l && actionnable(l)).map((l) => vueDe(/** @type {import('./pieces.js').Ligne} */ (l))));
+  for (const l of releve.lignes)
+    if (actionnable(l) && comptee(l) && !pareilles.has(vueDe(l))) {
+      pareilles.add(vueDe(l));
+      ids.add(l.id);
+    }
   return releve.lignes.map((l) => l.id).filter((id) => ids.has(id));
 }
 

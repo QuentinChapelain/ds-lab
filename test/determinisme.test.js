@@ -129,7 +129,8 @@ test('composants : deux constats des pages d’annuaire, relevé, constat et cap
   };
   const a = await runComposants({ ...opts, outRoot: await mkdtemp(join(tmpdir(), 'ds-lab-determinisme-composants-')) });
   const b = await runComposants({ ...opts, outRoot: await mkdtemp(join(tmpdir(), 'ds-lab-determinisme-composants-')) });
-  assert.deepEqual([...(await filesOf(join(a.dir, 'captures'))).keys()].length, 15);
+  // 15 images d'une version, d'une apparence ou d'un bloc, et 6 boutons ou liens distincts à l'œil de plus (D110).
+  assert.deepEqual([...(await filesOf(join(a.dir, 'captures'))).keys()].length, 21);
   await assertSameFiles(join(a.dir, 'captures'), join(b.dir, 'captures'));
   for (const f of ['releve.json', 'constat.json', 'constat.md', 'constat.html']) assert.ok((await readFile(join(a.dir, f))).equals(await readFile(join(b.dir, f))), f);
 });

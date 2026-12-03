@@ -21,6 +21,13 @@ import { COMMUN } from '../tokens/resolver.js';
 import { accorde, cotes, px, ordreGuide } from '../composants/guidage.js';
 import { TEXTES } from './textes.js';
 import { nomDuType } from '../composants/pieces.js';
+import { classeDite } from '../composants/classement.js';
+
+/**
+ * Qui a classé un type, avec le motif (D110), quand le constat a lu un classement ; sinon rien.
+ * @param {{ classement?: { lu: boolean } }} c @param {{ classement?: any }} t
+ */
+const classeDu = (c, t) => (c.classement?.lu ? classeDite(t.classement) : null);
 
 /** @typedef {ReturnType<typeof import('../composants/constat.js').construireConstat>} Constat */
 /** @typedef {Constat['types'][number]} TypeDuConstat */
@@ -245,13 +252,16 @@ function voirLeCode(vs, images, densite) {
 /** @param {string} texte */
 const encadreAFaire = (texte) => `<div class="a-faire-fiche"><p class="etiquette">${esc(G.type.aFaire)}</p><p>${esc(texte)}</p></div>`;
 
-/** Fiche d'un type. @param {TypeDuConstat} t @param {Map<string, Buffer>} images @param {number} densite */
-function ficheType(t, images, densite) {
+/**
+ * Fiche d'un type. @param {TypeDuConstat} t @param {Map<string, Buffer>} images @param {number} densite
+ * @param {string | null} [classe]  qui a classé le type, avec le motif (D110)
+ */
+function ficheType(t, images, densite, classe = null) {
   const gabarit = t.gabarit.elements
     ? `<p class="gabarit">${esc(accorde(G.type.gabarit, t.gabarit.elements))}</p><ul class="versions">${t.gabarit.versions.map((v) => ligneVersion({ ...v, mention: null, differences: '', defauts: [] }, images, densite)).join('')}</ul>`
     : '';
   const resume = [nomDuType(t.nom), resumeDuType(t).replace(/\.$/, ''), t.fois ? t.aFaireCourt : ''].filter(Boolean).join(' · ');
-  return `<details class="repliee"><summary>${esc(resume)}</summary><article class="fiche" id="${ancre(t.nom)}"><h3>${esc(nomDuType(t.nom))}</h3><p class="resume">${esc(resumeDuType(t))}</p>
+  return `<details class="repliee"><summary>${esc(resume)}</summary><article class="fiche" id="${ancre(t.nom)}"><h3>${esc(nomDuType(t.nom))}</h3><p class="resume">${esc(resumeDuType(t))}</p>${classe ? `<p class="classe">${esc(classe)}</p>` : ''}
 <ul class="versions">${t.versions.map((v) => ligneVersion(v, images, densite)).join('\n')}</ul>
 ${gabarit}${voirLeCode([...t.versions, ...t.gabarit.versions], images, densite)}
 ${t.fois ? encadreAFaire(t.aFaire) : ''}</article></details>`;
@@ -292,6 +302,7 @@ details.i p { margin-top: 6px; color: var(--doux); font-size: 14px; }
 .effort { margin-top: 12px; }
 .fiche { background: var(--surface); border: 1px solid var(--trait); border-radius: 12px; padding: 16px; margin: 0 0 16px; min-width: 0; }
 .resume { margin: 2px 0 12px; }
+.classe { margin: -6px 0 12px; max-width: 62ch; color: var(--doux); }
 ul.versions { list-style: none; padding: 0; margin: 0; }
 li.version + li.version { margin-top: 20px; }
 .vignette { background: var(--vignette); border-radius: 8px; padding: 12px; overflow: hidden; }
@@ -371,10 +382,10 @@ function htmlConstat(c, images) {
     ? `<ul>${lignes.map(([n, texte, ancre]) => `<li><a href="#${ancre}">${esc(texte).replace(new RegExp(`^${n}`), `<span class="nombre">${n}</span>`)}</a></li>`).join('')}</ul>`
     : `<p>${esc(G.aFaire.rien)}</p>`;
   const cartes = SCORES.map(([titre, cle]) => carteScore(titre, sur(s[cle]), s[cle].y ? s[cle].x / s[cle].y : 0)).join('\n');
-  const partieDoublons = doublons.length ? `<section class="partie" id="doublons"><h2>${esc(G.sections.doublons)}</h2>\n${doublons.map((t) => ficheType(t, images, d)).join('\n')}</section>` : '';
+  const partieDoublons = doublons.length ? `<section class="partie" id="doublons"><h2>${esc(G.sections.doublons)}</h2>\n${doublons.map((t) => ficheType(t, images, d, classeDu(c, t))).join('\n')}</section>` : '';
   const partieUne = uneVersion.length
     ? `<section class="partie" id="une-version"><h2>${esc(G.sections.uneVersion)}</h2>\n${uneVersion
-        .map((t) => ficheType(t, images, d))
+        .map((t) => ficheType(t, images, d, classeDu(c, t)))
         .join('\n')}</section>`
     : '';
   const partieBlocs = c.nonIdentifies.length
@@ -469,7 +480,8 @@ function markdownConstat(c) {
   const code = (vs) => vs.map((v) => `- \`${v.nom}\` : ${v.code.endroit || 'page'}, \`${v.code.selecteur}\`, ${v.pages.join(', ')} ; \`${v.code.extrait.replace(/`/g, "'")}\` ; ${v.apparences.map((a) => `${a.fois} : ${texteMesures(a.mesures)}`).join(' ; ')}`);
   /** @param {TypeDuConstat} t */
   const fiche = (t) => {
-    l.push(`### ${nomDuType(t.nom)}`, '', resumeDuType(t), '', ...tableVersions(t.versions), '');
+    const classe = classeDu(c, t);
+    l.push(`### ${nomDuType(t.nom)}`, '', resumeDuType(t), '', ...(classe ? [classe, ''] : []), ...tableVersions(t.versions), '');
     if (t.gabarit.elements) l.push(accorde(G.type.gabarit, t.gabarit.elements), '', ...tableVersions(t.gabarit.versions), '');
     l.push(`${G.type.voirLeCode} :`, '', ...code([...t.versions, ...t.gabarit.versions]), '');
     if (t.fois) l.push(`**${G.type.aFaire}** : ${t.aFaire}`, '');

@@ -12,7 +12,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lireJson } from '../lib/fichiers.js';
 import { comptee, occurrence, nomDuType, typeDe } from '../composants/pieces.js';
-import { COMPOSANTS_CLASSABLES, TYPES_A_CLASSER, cleIdentite, entreeDe, lireClassement, validerClassement } from '../composants/classement.js';
+import { COMPOSANTS_CLASSABLES, MOTIF_MAX, TYPES_A_CLASSER, cleIdentite, entreeDe, lireClassement, validerClassement } from '../composants/classement.js';
 import { recalculer } from '../composants/run.js';
 import { CLASSEMENT, plusRecent } from './etat.js';
 
@@ -135,6 +135,7 @@ export function appliquerGeste(c, g, dossier, now) {
   const date = dateDe(now);
   const motif = g.motif.trim();
   if (!motif) throw new Error('--motif : une phrase est attendue');
+  if (motif.length > MOTIF_MAX) throw new Error(`--motif : ${MOTIF_MAX} caractères au plus (${motif.length}) ; une phrase courte, avec les mots de la page`);
   const groupes = [...c.groupes];
   const pieces = [...c.pieces];
   /** @type {string[]} */

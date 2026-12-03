@@ -143,6 +143,13 @@ button:focus-visible, input:focus-visible { outline: var(--border-width-focus) s
 .rang h3 { ${style('body-medium')} font-weight: bold; }
 .rang .cote small { width: 0; min-width: 100%; }
 .rang .preuve { display: flex; flex-direction: column; justify-content: center; gap: var(--gap-within-component); min-width: 0; padding-left: var(--gap-between-groups); }
+/* La ligne d'un composant, empilée (D110) : le compte et le nom, le texte sur toute la largeur, puis les images. */
+.empiles { display: flex; flex-direction: column; }
+.rang.empile { display: flex; flex-direction: column; gap: var(--gap-within-component); padding: var(--gap-between-components) 0; border-top: var(--border-width-default) solid var(--border-subtle); }
+.rang.empile > * { padding: 0; border-top: 0; }
+.rang.empile .cote { flex-direction: row; align-items: baseline; }
+.rang.empile .texte { display: flex; flex-direction: column; gap: var(--gap-within-component); color: var(--text-secondary); }
+.rang.empile .texte p { max-width: var(--width-column); }
 .ruban { overflow: hidden; border-radius: var(--border-radius-control); }
 .ruban svg { display: block; width: 100%; height: var(--height-control-medium); }
 .captures { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-between-components); }
@@ -459,6 +466,25 @@ const sansImage = (nom, x) =>
   `<svg class="sans-image" viewBox="0 0 72 32" role="img" aria-label="${esc(`${nom}, ${x.nom} : image non prise`)}"><title>${esc(`${x.nom}, ${fois(x.fois)} ; image non prise : ${x.imageTombee}`)}</title><rect class="cadre" x="1" y="1" width="70" height="30" rx="6"/><rect class="ligne" x="16" y="13" width="40" height="6" rx="3"/></svg>`;
 
 /**
+ * La ligne d'un composant de la dette (D110), de haut en bas : le compte et le nom ; le texte sur toute la largeur
+ * (versions, emplois, qui a classé et pourquoi) ; les images sur papier, une par pièce pour un bouton ou un lien,
+ * au-delà de 24 le reste compté, sinon une par version.
+ * @param {import('./dette.js').Type} t @param {string} captures  l'adresse du dossier des captures
+ */
+export function ligneDeComposant(t, captures) {
+  const nom = t.affiche ?? t.nom;
+  /** @param {string} src @param {string} alt @param {string} titre */
+  const img = (src, alt, titre) => `<img src="${esc(`${captures}/${src}`)}" alt="${esc(alt)}" title="${esc(titre)}">`;
+  const pieces = t.pieces ?? [];
+  const images = pieces.length
+    ? pieces.map((p) => (p.capture ? img(p.capture, `${nom}, ${p.nom || 'sans texte'}`, `${p.nom || 'sans texte'}, ${fois(p.fois)}`) : sansImage(nom, { nom: p.nom || 'sans texte', fois: p.fois, imageTombee: 'pas de capture' })))
+    : t.versions.filter((x) => x.capture || x.imageTombee).map((x) => (x.capture ? img(x.capture, `${nom}, ${x.nom}`, `${x.nom}, ${fois(x.fois)}${x.sansStyle ? ', sans style' : ''}`) : sansImage(nom, x)));
+  const enPlus = t.piecesEnPlus?.pieces ?? 0;
+  const plus = enPlus ? `<p class="plus">${esc(`et ${enPlus} ${enPlus > 1 ? 'autres pièces' : 'autre pièce'}, ${fois(t.piecesEnPlus.fois)}`)}</p>` : '';
+  return `<section class="rang empile"><div class="cote"><span class="n">${t.versions.length}</span><h3>${esc(nom)}</h3></div><div class="texte"><p>${esc(t.note)}</p>${t.classe ? `<p class="classe">${esc(t.classe)}</p>` : ''}</div><div class="preuve">${images.length ? `<div class="papier papier-bloc captures">${images.join('')}</div>` : ''}${plus}</div></section>`;
+}
+
+/**
  * La mesure en cours (D77, D93) : « Où j'en suis », une ligne par page (Mesurée, En cours, À faire, ou Pas mesurée),
  * puis le relevé des composants, lus dans le fichier d'avancement. Il se recharge seul, et passe seul à l'écran
  * suivant quand la mesure est faite ; arrêtée, il dit pourquoi et quoi faire (D104).
@@ -627,15 +653,9 @@ ${v.familles.map((f) => rang(f.compte, f.titre, f.note, f.valeurs.length ? (f.cl
 </div></section>`
     : '';
   const c = d.composants;
-  const captures = (/** @type {import('./dette.js').Type} */ t) => {
-    const l = t.versions.filter((x) => x.capture || x.imageTombee);
-    return l.length
-      ? `<div class="papier papier-bloc captures">${l.map((x) => (x.capture ? `<img src="${esc(`${d.captures}/${x.capture}`)}" alt="${esc(`${t.affiche ?? t.nom}, ${x.nom}`)}" title="${esc(`${x.nom}, ${fois(x.fois)}${x.sansStyle ? ', sans style' : ''}`)}">` : sansImage(t.affiche ?? t.nom, x))).join('')}</div>`
-      : '';
-  };
   const composants = `<section class="groupe" aria-labelledby="t-composants"><div class="titre-bloc"><h2 id="t-composants">Les composants</h2><a href="${esc(d.composantsHref)}">Voir tous les composants</a></div>
-<div class="rangs">
-${c.types.map((t) => rang(t.versions.length, t.affiche ?? t.nom, t.note, captures(t), t.classe ? `<small class="classe">${esc(t.classe)}</small>` : '')).join('\n')}
+<div class="empiles">
+${c.types.map((t) => ligneDeComposant(t, d.captures)).join('\n')}
 </div>
 ${c.aussi.length ? `<p class="pied">À regarder aussi : ${esc(c.aussi.join(' '))}</p>` : ''}</section>`;
   const autres = d.autres.length

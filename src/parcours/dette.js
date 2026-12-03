@@ -11,12 +11,15 @@ import { isGrey } from '../brand/brand.js';
 import { THRESHOLDS } from '../reduce/propose.js';
 import { couleursProches } from '../report/html.js';
 import { nomDuType } from '../composants/pieces.js';
+import { classeDite } from '../composants/classement.js';
 
 /**
  * @typedef {{ valeur: string, fois: number }} Valeur
  * @typedef {{ cle: 'colors' | 'fontSizes' | 'spacing' | 'radii', titre: string, compte: number, note: string | null, valeurs: (Valeur & { hors?: boolean, gris?: boolean })[] }} Famille
- * @typedef {{ nom: string, affiche: string, versions: { nom: string, fois: number, capture: string | null, imageTombee?: string, sansStyle: boolean }[], fois: number, hauteurs: number[], note: string, classe: string | null }} Type
- *   classe : qui a classé le type, la règle, l'IA ou l'humain, avec le motif (D110) ; null quand aucun classement n'est lu
+ * @typedef {{ nom: string, affiche: string, versions: { nom: string, fois: number, capture: string | null, imageTombee?: string, sansStyle: boolean }[], fois: number, hauteurs: number[], note: string, classe: string | null,
+ *   pieces: { nom: string, fois: number, capture: string | null }[], piecesEnPlus: { pieces: number, fois: number } }} Type
+ *   classe : qui a classé le type, la règle, l'IA ou l'humain, avec le motif (D110) ; null quand aucun classement n'est lu ;
+ *   pieces : pour un bouton ou un lien, chaque pièce distincte à l'œil, avec son image ; piecesEnPlus : celles qui ne se montrent pas
  * @typedef {{ valeurs: { total: number, familles: Famille[] } | null, composants: { types: Type[], aussi: string[], aClasser: string[] } }} Dette
  *   aClasser : les groupes de boutons et de liens que personne n'a regardés, par leur nom du métier
  */
@@ -148,30 +151,6 @@ export function valeurs(audit) {
 /** Le nom d'un type au début d'une ligne. @param {string} n */
 const majuscule = (n) => n.charAt(0).toUpperCase() + n.slice(1);
 
-/** Qui, dit à l'écran. */
-const QUI = /** @type {Record<string, string>} */ ({ ia: 'l’IA', designer: 'toi' });
-
-/**
- * Qui a classé un type (D110) : la règle, l'IA (« proposé par l'IA »), toi, avec le motif ; ce que l'IA ne reconnaît
- * pas. Null quand le constat n'a lu aucun classement : rien n'est dit.
- * @param {any} c  le classement du type, dans constat.json
- * @returns {string | null}
- */
-function classeDite(c) {
-  if (!c) return null;
-  const n = c.regle + c.ia + c.designer;
-  const motifs = (c.motifs ?? []).map((/** @type {{ motif: string }} */ m) => m.motif);
-  const qui =
-    c.regle === n ? 'Classé par la règle'
-    : c.ia === n ? 'Proposé par l’IA'
-    : c.designer === n ? 'Classé par toi'
-    : `Classé : ${[c.regle ? `${c.regle} par la règle` : '', c.ia ? `${c.ia} proposé${c.ia > 1 ? 's' : ''} par l’IA` : '', c.designer ? `${c.designer} par toi` : ''].filter(Boolean).join(', ')}`;
-  const vu = c.groupe && c.regle === n ? ` ; vu par ${QUI[c.groupe.par]} : ${c.groupe.motif}` : '';
-  const inconnues = (c.inconnues ?? []).length
-    ? ` ${c.inconnues[0].par === 'ia' ? 'L’IA ne reconnaît pas' : 'Tu ne reconnais pas'} ${nombre(c.inconnues.length, 'pièce', 'pièces')} : ${[...new Set(c.inconnues.map((/** @type {{ motif: string }} */ x) => x.motif))].join(' ; ')}.`
-    : '';
-  return `${qui}${motifs.length ? ` : ${motifs.join(' ; ')}` : ''}${vu}.${inconnues}`;
-}
 
 /**
  * Les composants : une ligne par type qui a des versions, sa note (versions pour emplois, puis ceux sans aucun style,
@@ -202,6 +181,9 @@ function composants(constat) {
         note: `${nombre(versions.length, 'version', 'versions')} pour ${nombre(t.fois, 'emploi', 'emplois')}${suite}`,
         // Qui a classé (D110), dit seulement quand un classement est lu : une partie sans classement ne change pas.
         classe: constat.classement?.lu ? classeDite(t.classement) : null,
+        // Les pièces d'un groupe de boutons ou de liens, une image chacune ; un constat d'avant n'en a pas.
+        pieces: (t.pieces ?? []).map((/** @type {any} */ p) => ({ nom: String(p.nom), fois: p.fois, capture: p.capture ?? null })),
+        piecesEnPlus: t.piecesEnPlus ?? { pieces: 0, fois: 0 },
       };
     });
   const zone = constat.scores?.accessibilite?.echecs?.zone ?? 0;
