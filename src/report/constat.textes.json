@@ -1,4 +1,28 @@
 {
+  "noms": {
+    "bouton": "Button",
+    "bouton avec texte": "Button",
+    "bouton avec texte et icône": "Button (icon + text)",
+    "bouton à icône seule": "IconButton",
+    "bouton à menu": "MenuButton",
+    "lien": "Link",
+    "lien avec icône": "Link (icon + text)",
+    "lien à icône seule": "IconLink",
+    "lien dans le texte": "Link (inline)",
+    "carte cliquable": "CardLink",
+    "champ de texte": "TextField",
+    "liste déroulante": "Select",
+    "case à cocher": "Checkbox",
+    "radio": "Radio",
+    "interrupteur": "Switch",
+    "onglet": "Tab",
+    "menu": "Menu",
+    "fenêtre": "Dialog",
+    "carte": "Card",
+    "puce": "Chip",
+    "avatar": "Avatar",
+    "badge": "Badge"
+  },
   "origines": {
     "equipe": "Fait maison",
     "nu": "Sans style"

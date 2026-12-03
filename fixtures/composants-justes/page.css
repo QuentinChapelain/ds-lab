@@ -119,6 +119,40 @@ main {
   height: 40px;
 }
 
+/* Une icône par sa police : le mot est remplacé par un dessin quand la police est chargée. */
+.glyphe {
+  font-family: "Material Icons", sans-serif;
+}
+
+.nav {
+  display: flex;
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+
+/* Un onglet souligné par une seule bordure : un lien, pas un bouton. */
+.onglet {
+  display: inline-block;
+  padding: 4px 16px 8px;
+  border-bottom: 2px solid #333333;
+}
+
+/* Une image haute dans un lien en ligne : le lien n'est pas dans le texte. */
+.haute {
+  vertical-align: middle;
+}
+
+.carte {
+  display: block;
+  width: 240px;
+  padding: 12px;
+  border: 1px solid #cccccc;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
 .phrase {
   width: 260px;
 }

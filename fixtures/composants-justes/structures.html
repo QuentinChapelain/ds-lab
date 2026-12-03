@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Une structure par groupe</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<main>
+<h1>Une structure par groupe</h1>
+
+<p>
+  <button type="button" class="bouton" id="enregistrer">Enregistrer</button>
+  <button type="button" class="bouton" id="ajouter"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2h2v12H7zM2 7h12v2H2z" fill="currentColor"/></svg> Ajouter</button>
+  <button type="button" class="bouton" aria-label="Fermer" id="fermer"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2"/></svg></button>
+  <button type="button" class="bouton" aria-label="Plus d’actions" id="plus"><span class="glyphe">more_vert</span></button>
+  <button type="button" class="bouton" aria-haspopup="menu" aria-expanded="false" id="options">Options <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
+</p>
+
+<nav><ul class="nav"><li><a href="#tout" id="tout">Voir tout</a></li><li><a href="#partager" aria-label="Partager" id="partager"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg></a></li><li><a href="#telecharger" id="telecharger"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v9M4 8l4 4 4-4" stroke="currentColor" stroke-width="2" fill="none"/></svg> Télécharger</a></li></ul></nav>
+
+<p><a href="#inscription" class="bouton" id="inscription">S’inscrire</a></p>
+
+<a href="#article" class="carte" id="article"><img src="photo.svg" width="120" height="80" alt=""><h2>Un article</h2><p>Les premières lignes de l’article.</p></a>
+
+<p class="onglets"><a href="#tous" class="onglet" id="onglet">Tous les groupes</a></p>
+
+<p>Un groupe : <a href="#groupe" id="groupe"><img src="photo.svg" width="40" height="120" alt="" class="haute"></a> et sa description.</p>
+
+<p class="phrase">Pour en savoir plus, lisez <a href="#guide" id="guide">le guide complet des réglages de votre compte</a> avant de commencer.</p>
+</main>
+</body>
+</html>

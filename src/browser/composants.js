@@ -12,6 +12,7 @@
  * `capturer` les photographie à la demande, et retrouve par son chemin un élément que la page a remplacé (D104).
  * Rien n'est écrit dans le site : les marques posées le sont dans le navigateur de l'outil.
  */
+import { PNG } from 'pngjs';
 
 /** Rôles calculés relevés (noms de l'arbre d'accessibilité de Chromium). */
 const ROLES = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'listbox', 'checkbox', 'radio', 'switch', 'tab', 'menu', 'menubar', 'dialog', 'alertdialog'];
@@ -40,6 +41,8 @@ const ROLES = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'listbox', 
  * @property {string} extrait                  HTML de la pièce, enfants repliés, 200 caractères au plus
  * @property {number[]} [ancetres]             bloc : rangs des blocs qui le contiennent
  * @property {Affichage} [affichage]           pièce : ce que le navigateur en montre (D109) ; absent d'un relevé d'avant
+ * @property {{ texte: boolean, icone: boolean, menu: boolean, dansLeTexte: boolean, carte: boolean, surface: boolean }} [structure]
+ *   bouton ou lien : sa structure (D109) ; texte vu hors des icônes, icône, ouvre un menu, dans une phrase, carte, surface propre
  *
  * @typedef {object} Affichage
  * @property {'vue' | 'a-confirmer' | 'non-affichee' | 'ecartee' | 'fondue'} etat
@@ -161,6 +164,99 @@ function releverDansLaPage({ pieces, roles }) {
   /** @param {Element} el */
   const typee = (el) => pieces.find((p) => p.type && correspond(el, p.selecteur));
 
+  const transparent = (/** @type {string} */ c) => /^(transparent|rgba\(.*,\s*0\))$/.test(c.trim());
+  /** Ce qui se voit d'un élément lui-même : fond, image de fond, ombre, bordure. @param {Element} x */
+  const sePeint = (x) => {
+    const cs = getComputedStyle(x);
+    if (!transparent(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none') return true;
+    return ['top', 'right', 'bottom', 'left'].some(
+      (c) => !/^(none|hidden)$/.test(cs.getPropertyValue(`border-${c}-style`)) && parseFloat(cs.getPropertyValue(`border-${c}-width`)) > 0 && !transparent(cs.getPropertyValue(`border-${c}-color`)),
+    );
+  };
+
+  // La structure d'un bouton ou d'un lien (D109) : texte, icône, menu, dans une phrase, carte, surface propre.
+  /** Une police d'icônes : le mot (« more_vert ») ou le glyphe qu'elle porte est une icône, pas un texte. */
+  const POLICE_ICONES = /icon|symbol|awesome|mdi|glyph/i;
+  /** Un caractère d'une zone à usage privé : le glyphe d'une police d'icônes. */
+  const PRIVE = /[-]|[\u{F0000}-\u{10FFFF}]/u;
+  /** @param {Element} x */
+  const estIcone = (x) => {
+    const t = x.tagName.toLowerCase();
+    if (t === 'svg') return true;
+    if (t === 'img') {
+      const b = x.getBoundingClientRect();
+      return b.width <= 48 && b.height <= 48;
+    }
+    if (POLICE_ICONES.test(getComputedStyle(x).fontFamily) && (x.textContent ?? '').trim()) return true;
+    for (const p of ['::before', '::after']) {
+      const ps = getComputedStyle(x, p);
+      const c = ps.content;
+      if (c && c !== 'none' && c !== 'normal' && c !== '""' && (PRIVE.test(c) || POLICE_ICONES.test(ps.fontFamily))) return true;
+    }
+    return false;
+  };
+  /** Visible et de plus d'un pixel : un texte caché pour les lecteurs d'écran n'est pas un texte vu. @param {Element} x */
+  const vu = (x) => {
+    const b = x.getBoundingClientRect();
+    return b.width > 1 && b.height > 1 && getComputedStyle(x).visibility !== 'hidden';
+  };
+  /** Un texte vu, hors des icônes. @param {Element} el */
+  const texteHorsIcones = (el) => {
+    if (el.tagName === 'INPUT') return texteVisible(el);
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const p = n.parentElement;
+      if (!p || !(n.textContent ?? '').replace(/[-\s]/gu, '').replace(new RegExp(PRIVE.source, 'gu'), '')) continue;
+      let icone = false;
+      for (let x = /** @type {Element | null} */ (p); x && x !== el.parentElement; x = x.parentElement) if (x !== el && estIcone(x)) icone = true;
+      if (!icone && vu(p)) return true;
+    }
+    return false;
+  };
+  /** Le lien est dans une phrase : son bloc a des lettres hors de tout lien ou bouton. @param {Element} el */
+  const dansLeTexte = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display !== 'inline') return false;
+    // Des lignes de la hauteur du texte : un lien en ligne qui porte une image haute n'est pas dans une phrase.
+    const corps = parseFloat(cs.fontSize) || 16;
+    if ([...el.getClientRects(), ...[...el.querySelectorAll('img, svg, picture, video, canvas')].map((m) => m.getBoundingClientRect())].some((r) => r.height > 2 * corps)) return false;
+    let b = el.parentElement;
+    while (b && b !== body && /^(inline|contents)$/.test(getComputedStyle(b).display)) b = b.parentElement;
+    if (!b) return false;
+    const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (/\p{L}/u.test(n.textContent ?? '') && !n.parentElement?.closest('a, button, [role="link"], [role="button"]')) return true;
+    return false;
+  };
+  /** Une carte cliquable : un titre, ou une image de plus de 48 px de côté. @param {Element} el */
+  const carte = (el) =>
+    !!el.querySelector('h1, h2, h3, h4, h5, h6') ||
+    [...el.querySelectorAll('img, picture, video, canvas')].some((m) => {
+      const b = m.getBoundingClientRect();
+      return b.width > 48 && b.height > 48;
+    });
+  /** Habillé comme un bouton : un fond, une ombre, ou une bordure sur ses quatre côtés (un soulignement n'en est pas un). @param {Element} el */
+  const habille = (el) => {
+    const cs = getComputedStyle(el);
+    if (!transparent(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none') return true;
+    return ['top', 'right', 'bottom', 'left'].every(
+      (c) => !/^(none|hidden)$/.test(cs.getPropertyValue(`border-${c}-style`)) && parseFloat(cs.getPropertyValue(`border-${c}-width`)) > 0 && !transparent(cs.getPropertyValue(`border-${c}-color`)),
+    );
+  };
+  /** @param {Element} el @param {string} role */
+  const structure = (el, role) => {
+    const icone = [el, ...el.querySelectorAll('*')].some((x) => x.getClientRects().length && estIcone(x));
+    const haspopup = (el.getAttribute('aria-haspopup') ?? 'false').toLowerCase();
+    const c = role === 'link' && carte(el);
+    return {
+      texte: texteHorsIcones(el),
+      icone,
+      menu: haspopup !== 'false' && haspopup !== '',
+      dansLeTexte: role === 'link' && !c && dansLeTexte(el),
+      carte: c,
+      surface: habille(el) && el.getBoundingClientRect().height <= 64,
+    };
+  };
+
   const tous = [...body.querySelectorAll('*')];
   const aRole = tous.filter((el) => ax.has(el) && ROLES.has(/** @type {any} */ (ax.get(el)).role) && visible(el));
   // Limite d'une pièce : le premier ancêtre qui contient un autre élément d'un rôle relevé, ou une pièce sans rôle.
@@ -219,6 +315,7 @@ function releverDansLaPage({ pieces, roles }) {
       role: a.role,
       nom: a.nom,
       texte: texteVisible(el),
+      ...(a.role === 'button' || a.role === 'link' ? { structure: structure(el, a.role) } : {}),
       clavier,
       zone,
       piece: sig ? { nom: sig.piece.nom, framework: sig.piece.framework, ...(sig.piece.type ? { type: sig.piece.type } : {}) } : null,
@@ -311,15 +408,6 @@ function releverDansLaPage({ pieces, roles }) {
     let o = 1;
     for (let x = /** @type {Element | null} */ (el); x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity);
     return o;
-  };
-  const transparent = (/** @type {string} */ c) => /^(transparent|rgba\(.*,\s*0\))$/.test(c.trim());
-  /** Ce qui se voit d'un élément lui-même : fond, image de fond, ombre, bordure. @param {Element} x */
-  const sePeint = (x) => {
-    const cs = getComputedStyle(x);
-    if (!transparent(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none') return true;
-    return ['top', 'right', 'bottom', 'left'].some(
-      (c) => !/^(none|hidden)$/.test(cs.getPropertyValue(`border-${c}-style`)) && parseFloat(cs.getPropertyValue(`border-${c}-width`)) > 0 && !transparent(cs.getPropertyValue(`border-${c}-color`)),
-    );
   };
   const PEINTES = /^(input|select|textarea|img|svg|canvas|video|picture|iframe|object|embed)$/i;
   /** Opacité de x jusqu'à la racine d'une pièce, comprise. @param {Element} x @param {Element} racine */
@@ -522,5 +610,23 @@ export async function capturer(page, { index, chemin }) {
   if (etat === 'autre') throw new Error('à la place de l’élément, un autre élément, depuis le relevé');
   const el = (await page.evaluateHandle(() => /** @type {any} */ (window).__dsCapture)).asElement();
   if (!el) throw new Error(`élément ${index} du relevé introuvable dans la page`);
+  // Une pièce coupée sur plusieurs lignes (un lien dans une phrase) : chaque ligne photographiée, puis empilées. La
+  // boîte entière prendrait les mots voisins (D109).
+  const lignes = await el.evaluate((x) => {
+    x.scrollIntoView({ block: 'center', inline: 'nearest' });
+    return [...x.getClientRects()].filter((r) => r.width > 0 && r.height > 0).map((r) => ({ x: r.left, y: r.top, width: r.width, height: r.height }));
+  });
+  if (lignes.length > 1) {
+    const images = [];
+    for (const clip of lignes) images.push(PNG.sync.read(await page.screenshot({ clip, animations: 'disabled' })));
+    const largeur = Math.max(...images.map((i) => i.width));
+    const pile = new PNG({ width: largeur, height: images.reduce((s, i) => s + i.height, 0) });
+    let y = 0;
+    for (const i of images) {
+      PNG.bitblt(i, pile, 0, 0, i.width, i.height, 0, y);
+      y += i.height;
+    }
+    return { image: PNG.sync.write(pile), retrouvee: etat === 'retrouvé' };
+  }
   return { image: await el.screenshot({ animations: 'disabled' }), retrouvee: etat === 'retrouvé' };
 }

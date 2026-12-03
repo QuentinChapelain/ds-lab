@@ -400,8 +400,8 @@ test('EC5 la dette : une phrase, le total en parts, une ligne par famille et par
     '16 Espacements dont 8 hors d’une grille de 4 px, en bleu',
     '8 Arrondis trois façons d’écrire un rond : 50 %, 999 et 9999',
     'Les composants',
-    '4 Lien 4 versions pour 18 emplois, dont 12 sans aucun style',
-    '5 Bouton avec texte 5 versions pour 8 emplois ; quatre hauteurs : 33, 37, 39 et 48 px',
+    '4 Link 4 versions pour 18 emplois, dont 12 sans aucun style',
+    '5 Button 5 versions pour 8 emplois ; quatre hauteurs : 33, 37, 39 et 48 px',
     'À regarder aussi : 39 blocs répétés que l’outil ne sait pas nommer, à trier plus tard. 5 éléments sur 30 ont une zone de clic de moins de 24 px.',
   ])
     assert.ok(t.includes(x), x);
@@ -660,12 +660,12 @@ test('EC22 les composants à ta marque : ce qu’ils remplacent, ce que Diapason
     '2 → 1 Champ de texte 4 emplois sur tes pages',
     'Un seul champ, toujours avec son nom au-dessus, une aide et un message d’erreur prévus.',
     'Pas encore dans Diapason',
-    'Diapason n’a pas encore de composant de lien. Tes liens gardent leurs quatre formes, avec les couleurs de ta marque.',
+    'Diapason n’a pas encore de Link. Ses quatre formes restent, avec les couleurs de ta marque.',
     'Les autres composants de Diapason Bouton à icône Étiquette Avatar Carte',
     'Rien n’est remplacé sur ton site à cette étape. À la remise, ton développeur reçoit la fiche de chaque composant que tes pages emploient, pour le refaire chez lui.',
   ])
     assert.ok(t.includes(x), x);
-  assert.match(t, /4 Lien 18 emplois(, dont \d+ sans style)? Pas encore dans Diapason/);
+  assert.match(t, /4 Link 18 emplois(, dont \d+ sans style)? Pas encore dans Diapason/);
   // Le vrai composant, capturé à la marque, affiché à sa taille ; les versions du site, sur papier, à la leur.
   assert.match(h, /<div class="papier vitrine"><img src="\/marques\/orbe\/composants\/button\.png" width="100" height="40" alt="Bouton, à ta marque"><\/div>/);
   for (const c of COMPOSANTS) assert.ok(h.includes(`/marques/orbe/composants/${c.cle}.png`), c.cle);
@@ -894,10 +894,10 @@ test('EC14 la remise : les étapes et leurs comptes, le guide de migration ; l�
   assert.deepEqual(m.bilan?.couleurs, { avant: 33, vise: 17, base: 31, apres: 33, mesure: true, nonArrivees: 0, horsTri: 0 });
   const tm = texte(pageDuParcours(m));
   assert.ok(tm.includes('33 → 33 couleurs sur tes trois pages 55 changements'), tm);
-  assert.ok(tm.includes('puis remplace les versions en double. Le bouton d’abord : 5 versions pour 8 emplois.'), tm);
+  assert.ok(tm.includes('puis remplace les versions en double. Button d’abord : 5 versions pour 8 emplois.'), tm);
   // Le guide, avec les types relevés : le bouton d'abord ; le lien, sans fiche, reste.
   const mg = guide(/** @type {NonNullable<typeof m.remise>} */ (m.remise), /** @type {NonNullable<typeof m.bilan>} */ (m.bilan));
-  for (const x of ['Commence par le bouton : 5 versions pour 8 emplois.', 'Il reste 5 façons d’écrire le bouton', '**Tu vérifies** Les 8 emplois du bouton passent par le même composant.', '**Pas encore** Le lien n’a pas de fiche : ses versions restent, avec les bonnes valeurs.', '    button/\n      fiche.md'])
+  for (const x of ['Commence par Button : 5 versions pour 8 emplois.', 'Il reste 5 façons d’écrire Button', '**Tu vérifies** Les 8 emplois de Button passent par le même composant.', '**Pas encore** Link n’a pas de fiche : ses versions restent, avec les bonnes valeurs.', '    button/\n      fiche.md'])
     assert.ok(mg.includes(x), `${x}\n---\n${mg}`);
   // Le dossier : la fiche du bouton, sans son en-tête ni les marques de génération ; pas celle du lien.
   ecrireRemise(/** @type {NonNullable<typeof m.remise>} */ (m.remise), { dossierAjout: join(d, 'sorties/ajout/2026-11-24T1335'), verification: 'x', controle: /** @type {NonNullable<typeof m.bilan>} */ (m.bilan) });

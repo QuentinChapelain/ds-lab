@@ -20,6 +20,7 @@ import { flattenTokens, resoudreAlias } from '../tokens/roles.js';
 import { COMMUN } from '../tokens/resolver.js';
 import { accorde, cotes, px, ordreGuide } from '../composants/guidage.js';
 import { TEXTES } from './textes.js';
+import { nomDuType } from '../composants/pieces.js';
 
 /** @typedef {ReturnType<typeof import('../composants/constat.js').construireConstat>} Constat */
 /** @typedef {Constat['types'][number]} TypeDuConstat */
@@ -80,8 +81,6 @@ function couleursDuConstat() {
   };
 }
 
-/** @param {string} s */
-const majuscule = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** @param {Mesures} m */
 const texteMesures = (m) =>
   `hauteur ${px(m.hauteur)} · arrondi ${cotes(m.rayons)} · bordure ${cotes(m.bordures)} · marge intérieure ${cotes(m.marges)} · police ${px(m.taille)}, graisse ${m.graisse}`;
@@ -194,7 +193,7 @@ function sommaire(c) {
         x += w;
       }
       const n = t.segments.length;
-      return `<li><a href="#${ancre(t.nom)}"><span class="nom-type">${esc(majuscule(t.nom))}</span> <span class="doux">${esc(accorde(G.type.versions, n))}</span><svg class="barre" width="100%" height="14" data-longueur="${t.longueur}">${segs.join('')}</svg></a></li>`;
+      return `<li><a href="#${ancre(t.nom)}"><span class="nom-type">${esc(nomDuType(t.nom))}</span> <span class="doux">${esc(accorde(G.type.versions, n))}</span><svg class="barre" width="100%" height="14" data-longueur="${t.longueur}">${segs.join('')}</svg></a></li>`;
     })
     .join('\n');
   const cles = [...new Set(c.graphiques.origines.map((o) => o.cle))];
@@ -251,8 +250,8 @@ function ficheType(t, images, densite) {
   const gabarit = t.gabarit.elements
     ? `<p class="gabarit">${esc(accorde(G.type.gabarit, t.gabarit.elements))}</p><ul class="versions">${t.gabarit.versions.map((v) => ligneVersion({ ...v, mention: null, differences: '', defauts: [] }, images, densite)).join('')}</ul>`
     : '';
-  const resume = [majuscule(t.nom), resumeDuType(t).replace(/\.$/, ''), t.fois ? t.aFaireCourt : ''].filter(Boolean).join(' · ');
-  return `<details class="repliee"><summary>${esc(resume)}</summary><article class="fiche" id="${ancre(t.nom)}"><h3>${esc(majuscule(t.nom))}</h3><p class="resume">${esc(resumeDuType(t))}</p>
+  const resume = [nomDuType(t.nom), resumeDuType(t).replace(/\.$/, ''), t.fois ? t.aFaireCourt : ''].filter(Boolean).join(' · ');
+  return `<details class="repliee"><summary>${esc(resume)}</summary><article class="fiche" id="${ancre(t.nom)}"><h3>${esc(nomDuType(t.nom))}</h3><p class="resume">${esc(resumeDuType(t))}</p>
 <ul class="versions">${t.versions.map((v) => ligneVersion(v, images, densite)).join('\n')}</ul>
 ${gabarit}${voirLeCode([...t.versions, ...t.gabarit.versions], images, densite)}
 ${t.fois ? encadreAFaire(t.aFaire) : ''}</article></details>`;
@@ -393,7 +392,7 @@ ${encadreAFaire(b.aFaire)}</article>`,
     .map(
       ([cle, xs]) =>
         `<section class="partie" id="${cle}"><h2>${esc(G.sections[cle])} (${xs.length})</h2><ul>${xs
-          .map((x) => `<li>${esc(x.type)} : ${esc(x.motif)} · ${esc(x.page)}${x.endroit ? ` · ${esc(x.endroit)}` : ''} · <code>${esc(x.extrait)}</code></li>`)
+          .map((x) => `<li>${esc(nomDuType(x.type))} : ${esc(motifDit(x.motif))} ·${esc(x.page)}${x.endroit ? ` · ${esc(x.endroit)}` : ''} · <code>${esc(x.extrait)}</code></li>`)
           .join('')}</ul></section>`,
     )
     .join('\n');
@@ -434,6 +433,9 @@ ${lire}
 `;
 }
 
+/** Un motif à l'écran : le type qu'il cite par son nom du métier (« partie de « Select » »). @param {string} m */
+const motifDit = (m) => m.replace(/« (.+?) »/g, (_, t) => `« ${nomDuType(t)} »`);
+
 /**
  * Les listes non vides du tri (D109), dans l'ordre : écartées, non affichées, à confirmer.
  * @param {Constat} c
@@ -467,7 +469,7 @@ function markdownConstat(c) {
   const code = (vs) => vs.map((v) => `- \`${v.nom}\` : ${v.code.endroit || 'page'}, \`${v.code.selecteur}\`, ${v.pages.join(', ')} ; \`${v.code.extrait.replace(/`/g, "'")}\` ; ${v.apparences.map((a) => `${a.fois} : ${texteMesures(a.mesures)}`).join(' ; ')}`);
   /** @param {TypeDuConstat} t */
   const fiche = (t) => {
-    l.push(`### ${majuscule(t.nom)}`, '', resumeDuType(t), '', ...tableVersions(t.versions), '');
+    l.push(`### ${nomDuType(t.nom)}`, '', resumeDuType(t), '', ...tableVersions(t.versions), '');
     if (t.gabarit.elements) l.push(accorde(G.type.gabarit, t.gabarit.elements), '', ...tableVersions(t.gabarit.versions), '');
     l.push(`${G.type.voirLeCode} :`, '', ...code([...t.versions, ...t.gabarit.versions]), '');
     if (t.fois) l.push(`**${G.type.aFaire}** : ${t.aFaire}`, '');
@@ -487,7 +489,7 @@ function markdownConstat(c) {
     for (const b of c.nonIdentifies) l.push(`**${G.type.aFaire}** (\`${b.bloc}\`) : ${b.aFaire}`, '');
   }
   for (const [cle, xs] of triDuConstat(c))
-    l.push(`## ${G.sections[cle]} (${xs.length})`, '', ...xs.map((x) => `- ${x.type} : ${x.motif} · ${x.page}${x.endroit ? ` · ${x.endroit}` : ''} · \`${x.extrait.replace(/`/g, "'")}\``), '');
+    l.push(`## ${G.sections[cle]} (${xs.length})`, '', ...xs.map((x) => `- ${nomDuType(x.type)} : ${motifDit(x.motif)} ·${x.page}${x.endroit ? ` · ${x.endroit}` : ''} · \`${x.extrait.replace(/`/g, "'")}\``), '');
   if (c.decisionsSansCible.length) l.push(`## ${G.sections.sansCible}`, '', ...c.decisionsSansCible.map((x) => `- ${x.texte}`), '');
   l.push(`## ${G.sections.lire}`, '', ...Object.entries(TEXTES.definitions).map(([mot, texte]) => `- **${mot}** : ${texte}`), '');
   l.push(`## ${G.sections.limites}`, '', ...c.limites.map((/** @type {string} */ x) => `- ${x}`), '');

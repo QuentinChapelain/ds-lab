@@ -6,7 +6,8 @@
  *
  * Attendus écrits à la main avant le code (18/11/2026), puis corrigés pour la forme du constat (même jour,
  * docs/attendus/forme-constat.md) :
- *   X1 chaque feuille du fichier est une chaîne ; ses clés sont origines, etats, scores, definitions, guidage, limites ;
+ *   X1 chaque feuille du fichier est une chaîne ; ses clés sont origines, etats, scores, definitions, guidage, limites,
+ *      et noms, la table des noms du métier (D109) ;
  *   X2 les explications des quatre scores et les cinq définitions sont les textes des (i) de docs/attendus/audit-composants.md,
  *      à l'identique ; deux titres de score sont renommés par l'attendu de la forme (« Versions à garder choisies » →
  *      « Versions choisies », « Fiabilité de l'audit » → « Éléments identifiés ») ; le texte de l'effort n'est plus une
@@ -35,7 +36,7 @@ const SCORES = ['Source unique', 'Accessibilité de base', 'Versions à garder c
 const feuilles = (v) => (v && typeof v === 'object' ? Object.values(v).flatMap(feuilles) : [v]);
 
 test('X1 rien que des textes', () => {
-  assert.deepEqual(Object.keys(T).sort(), ['definitions', 'etats', 'guidage', 'limites', 'origines', 'scores']);
+  assert.deepEqual(Object.keys(T).sort(), ['definitions', 'etats', 'guidage', 'limites', 'noms', 'origines', 'scores']);
   assert.ok(feuilles(T).every((x) => typeof x === 'string' && x.trim() !== ''));
 });
 

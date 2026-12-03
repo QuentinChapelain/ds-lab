@@ -20,6 +20,7 @@ import { echelleDeLaTroisieme } from './marque.js';
 import { nomAffiche } from '../lib/echelles.js';
 import { entrees, message } from './remise.js';
 import { COMPOSANTS, INTENTIONS, composantDuType } from './diapason.js';
+import { nomDuType } from '../composants/pieces.js';
 import { compteDuControle, orphelinsDits, resteDit } from './etat.js';
 
 /** @typedef {import('./etat.js').Etat} Etat */
@@ -629,12 +630,12 @@ ${v.familles.map((f) => rang(f.compte, f.titre, f.note, f.valeurs.length ? (f.cl
   const captures = (/** @type {import('./dette.js').Type} */ t) => {
     const l = t.versions.filter((x) => x.capture || x.imageTombee);
     return l.length
-      ? `<div class="papier papier-bloc captures">${l.map((x) => (x.capture ? `<img src="${esc(`${d.captures}/${x.capture}`)}" alt="${esc(`${t.nom}, ${x.nom}`)}" title="${esc(`${x.nom}, ${fois(x.fois)}${x.sansStyle ? ', sans style' : ''}`)}">` : sansImage(t.nom, x))).join('')}</div>`
+      ? `<div class="papier papier-bloc captures">${l.map((x) => (x.capture ? `<img src="${esc(`${d.captures}/${x.capture}`)}" alt="${esc(`${t.affiche ?? t.nom}, ${x.nom}`)}" title="${esc(`${x.nom}, ${fois(x.fois)}${x.sansStyle ? ', sans style' : ''}`)}">` : sansImage(t.affiche ?? t.nom, x))).join('')}</div>`
       : '';
   };
   const composants = `<section class="groupe" aria-labelledby="t-composants"><div class="titre-bloc"><h2 id="t-composants">Les composants</h2><a href="${esc(d.composantsHref)}">Voir tous les composants</a></div>
 <div class="rangs">
-${c.types.map((t) => rang(t.versions.length, t.nom, t.note, captures(t))).join('\n')}
+${c.types.map((t) => rang(t.versions.length, t.affiche ?? t.nom, t.note, captures(t))).join('\n')}
 </div>
 ${c.aussi.length ? `<p class="pied">À regarder aussi : ${esc(c.aussi.join(' '))}</p>` : ''}</section>`;
   const autres = d.autres.length
@@ -870,17 +871,6 @@ export function ecranDesFondations(e, { lecture = null } = {}) {
   });
 }
 
-/** Le pluriel des types relevés que Diapason n'a pas encore, pour leur phrase. */
-const PLURIELS = /** @type {Record<string, string>} */ ({
-  lien: 'liens',
-  'case à cocher': 'cases à cocher',
-  'liste déroulante': 'listes déroulantes',
-  radio: 'boutons radio',
-  interrupteur: 'interrupteurs',
-  onglet: 'onglets',
-  menu: 'menus',
-  fenêtre: 'fenêtres',
-});
 
 /** Une capture à la marque, sur papier, à sa taille ; rien si elle manque. @param {import('./etat.js').Image | null} i @param {string} alt */
 const vitrine = (i, alt) => (i ? `<div class="papier vitrine"><img src="${esc(i.src)}" width="${i.largeur}" height="${i.hauteur}" alt="${esc(alt)}"></div>` : '');
@@ -920,12 +910,12 @@ export function ecranDesComposants(e, { lecture = null } = {}) {
   });
   const pasEncore = c.pasEncore.map((t) => {
     const nus = sansStyle(t.versions);
-    const type = t.nom.charAt(0).toLowerCase() + t.nom.slice(1);
-    const pluriel = PLURIELS[type];
+    // Le nom du métier, en anglais, seul à l'écran (D109).
+    const nom = t.affiche ?? t.nom;
     const n = t.versions.length;
-    const formes = !pluriel ? `Ses ${nombre(n, 'forme', 'formes')} restent` : n > 1 ? `Tes ${pluriel} gardent leurs ${enLettres(n).toLowerCase()} formes` : `Tes ${pluriel} gardent leur forme`;
-    const phrase = `Diapason n’a pas encore de composant ${deNom(type)}. ${formes}, avec les couleurs de ta marque.`;
-    return rang(n, t.nom, `${nombre(t.fois, 'emploi', 'emplois')}${nus ? `, dont ${nus} sans style` : ''}`, `${site(t.versions, t.nom)}<p class="discret">${esc(phrase)}</p>`, '<span class="pas-encore"><i></i>Pas encore dans Diapason</span>');
+    const formes = n > 1 ? `Ses ${enLettres(n).toLowerCase()} formes restent` : 'Sa forme reste';
+    const phrase = `Diapason n’a pas encore de ${nom}. ${formes}, avec les couleurs de ta marque.`;
+    return rang(n, nom, `${nombre(t.fois, 'emploi', 'emplois')}${nus ? `, dont ${nus} sans style` : ''}`, `${site(t.versions, nom)}<p class="discret">${esc(phrase)}</p>`, '<span class="pas-encore"><i></i>Pas encore dans Diapason</span>');
   });
   /** @param {string} id @param {string} titre @param {string[]} lignes @param {string} [lien] */
   const groupe = (id, titre, lignes, lien = '') =>
@@ -1078,7 +1068,7 @@ export function ecranDeLaRemise(e, { copie = null } = {}) {
   ];
   const estBouton = (/** @type {{ nom: string }} */ t) => composantDuType(t.nom)?.cle === 'button';
   const bouton = b.composants.find(estBouton) ?? b.composants[0];
-  const dabord = bouton ? ` ${estBouton(bouton) ? 'Le bouton' : bouton.nom} d’abord : ${nombre(bouton.versions, 'version', 'versions')} pour ${nombre(bouton.fois, 'emploi', 'emplois')}.` : '';
+  const dabord = bouton ? ` ${nomDuType(bouton.nom)} d’abord : ${nombre(bouton.versions, 'version', 'versions')} pour ${nombre(bouton.fois, 'emploi', 'emplois')}.` : '';
   const etape = (/** @type {number} */ n, /** @type {string} */ titre, /** @type {string} */ fait, /** @type {string} */ ecran) => rang(n, titre, null, `<p>${fait}</p><p class="discret">${esc(ecran)}</p>`);
   const etapes = groupe('etapes', 'Ce que fait ton développeur, dans l’ordre', rangs([
     etape(1, 'Installer le système', 'Il charge <strong>tokens.css</strong> avant les autres feuilles.', 'Rien ne change à l’écran.'),

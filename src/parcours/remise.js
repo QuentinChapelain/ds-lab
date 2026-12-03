@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { lireJson } from '../lib/fichiers.js';
 import { deNom, liste } from '../lib/format.js';
 import { COMPOSANTS, INTENTIONS as INTENTIONS_DITES, composantDuType } from './diapason.js';
+import { nomDuType } from '../composants/pieces.js';
 
 /** Le dossier de la remise, à côté du projet. */
 const REMISE = 'remise';
@@ -30,9 +31,6 @@ const FICHES = fileURLToPath(new URL('../../docs/composants/', import.meta.url))
 
 /** La fiche du type relevé, quand Diapason a son composant (D100, D101) : une seule table, celle de l'écran des composants. @param {string} type */
 const ficheDuType = (type) => ((c) => (c ? `${c.cle}.md` : null))(composantDuType(type));
-
-/** Les types relevés au féminin, pour leur article. */
-const FEMININS = new Set(['case à cocher', 'liste déroulante', 'fenêtre']);
 
 /** Les intentions du bouton, celles de sa fiche (`variant`) : un composant expose une intention, jamais une couleur. */
 export const INTENTIONS = INTENTIONS_DITES.map(([v]) => v);
@@ -189,10 +187,8 @@ export function guide(r, c) {
   const types = avecFiche(c);
   const premier = types[0];
   const sansFiche = c.composants.filter((t) => !ficheDuType(t.nom));
-  const nomDit = (/** @type {string} */ n) => {
-    const m = n.charAt(0).toLowerCase() + n.slice(1);
-    return /^[aeiouyé]/.test(m) ? `l’${m}` : FEMININS.has(m) ? `la ${m}` : `le ${m}`;
-  };
+  // Le nom du métier, en anglais, seul à l'écran (D109) : le guide le dit sans article.
+  const nomDit = (/** @type {string} */ n) => nomDuType(n);
   const majuscule = (/** @type {string} */ t) => t.charAt(0).toUpperCase() + t.slice(1);
   return [
     `# Guide de migration vers le design system ${deNom(r.produit)}`,

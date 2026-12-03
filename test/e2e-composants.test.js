@@ -40,6 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { startFixtureServers } from './helpers/serveur.js';
 import { runComposants, recalculer } from '../src/composants/run.js';
 import { lancerChromium } from '../src/browser/lancement.js';
+import { nomDuType } from '../src/composants/pieces.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const E = JSON.parse(await readFile(join(ROOT, 'fixtures/marque-demo/expected-composants.json'), 'utf8'));
@@ -274,8 +275,6 @@ async function lirePage(fichier, { colorScheme = 'light' } = {}) {
     await browser.close();
   }
 }
-/** @param {string} s */
-const bas = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 test('C8 forme du constat, lancements A et B : valeurs de l’attendu', async () => {
   for (const [nom, r] of /** @type {const} */ ([['A', A], ['B', B]])) {
@@ -287,8 +286,9 @@ test('C8 forme du constat, lancements A et B : valeurs de l’attendu', async ()
     assert.deepEqual(c.aFaire, f.aFaire, nom);
     assert.deepEqual(p.lignes, f.lignesAFaire, nom);
     assert.equal(p.effort, f.effort, nom);
-    assert.deepEqual(p.doublons.map(bas), f.doublons, nom);
-    assert.deepEqual(p.uneVersion.map(bas), f.uneVersion, nom);
+    // L'écran dit le nom du métier, en anglais ; l'attendu garde la clé française (D109).
+    assert.deepEqual(p.doublons, f.doublons.map(nomDuType), nom);
+    assert.deepEqual(p.uneVersion, f.uneVersion.map(nomDuType), nom);
     assert.equal(p.info, f.info, nom);
     if (f.entete) assert.equal(p.entete, f.entete);
     for (const [t, texte] of Object.entries(f.aFaireParType)) assert.equal(type(c, t).aFaire, texte, `${nom} ${t}`);
@@ -365,8 +365,8 @@ test('C11 graphiques, lancements A, B et sans table : valeurs de l’attendu', a
     assert.deepEqual(r.constat.graphiques.origines.map((o) => [o.libelle, o.fois]), g.anneau.origines, nom);
     if (g.scores) assert.deepEqual(p.parts, g.scores.map(([x, y]) => Math.round((x / y) * 10000) / 10000), nom);
     assert.deepEqual(
-      p.barres.map((b) => [bas(b.nom), b.segments.reduce((n, s) => n + s[1], 0), b.longueur]),
-      g.types.map((/** @type {any[]} */ [t, fois, longueur]) => [t, fois, longueur]),
+      p.barres.map((b) => [b.nom, b.segments.reduce((n, s) => n + s[1], 0), b.longueur]),
+      g.types.map((/** @type {any[]} */ [t, fois, longueur]) => [nomDuType(t), fois, longueur]),
       nom,
     );
     assert.deepEqual(
@@ -376,9 +376,11 @@ test('C11 graphiques, lancements A, B et sans table : valeurs de l’attendu', a
     );
     for (const [i, b] of p.barres.entries()) assert.deepEqual(b.segments.map(([o, n]) => [o, n]), g.types[i][3].map((/** @type {any[]} */ [o, , n]) => [o, n]), `${nom} ${b.nom}`);
     const plusLongue = p.barres.find((b) => b.longueur === 100);
-    assert.equal(bas(plusLongue?.nom ?? ''), g.plusLongue, nom);
+    assert.equal(plusLongue?.nom ?? '', nomDuType(g.plusLongue), nom);
     assert.equal(p.ouvertes, 0, nom);
-    for (const [t, resume] of Object.entries(g.resumes ?? {})) assert.ok(p.resumes.includes(resume), `${nom} ${t} : ${p.resumes.join(' | ')}`);
+    // Le résumé commence par le nom du métier, en anglais (D109) ; l'attendu l'écrit avec la clé française.
+    for (const [t, resume] of Object.entries(g.resumes ?? {}))
+      assert.ok(p.resumes.includes(String(resume).replace(/^[^·]+ ·/, `${nomDuType(t)} ·`)), `${nom} ${t} : ${p.resumes.join(' | ')}`);
   }
 });
 

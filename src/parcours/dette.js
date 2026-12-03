@@ -10,11 +10,12 @@ import { enLettres, fr, liste } from '../lib/format.js';
 import { isGrey } from '../brand/brand.js';
 import { THRESHOLDS } from '../reduce/propose.js';
 import { couleursProches } from '../report/html.js';
+import { nomDuType } from '../composants/pieces.js';
 
 /**
  * @typedef {{ valeur: string, fois: number }} Valeur
  * @typedef {{ cle: 'colors' | 'fontSizes' | 'spacing' | 'radii', titre: string, compte: number, note: string | null, valeurs: (Valeur & { hors?: boolean, gris?: boolean })[] }} Famille
- * @typedef {{ nom: string, versions: { nom: string, fois: number, capture: string | null, imageTombee?: string, sansStyle: boolean }[], fois: number, hauteurs: number[], note: string }} Type
+ * @typedef {{ nom: string, affiche: string, versions: { nom: string, fois: number, capture: string | null, imageTombee?: string, sansStyle: boolean }[], fois: number, hauteurs: number[], note: string }} Type
  * @typedef {{ valeurs: { total: number, familles: Famille[] } | null, composants: { types: Type[], aussi: string[] } }} Dette
  */
 
@@ -164,7 +165,8 @@ function composants(constat) {
         : hauteurs.length > 1
           ? ` ; ${enLettres(hauteurs.length).toLowerCase()} hauteurs : ${liste(hauteurs.map(String))} px`
           : '';
-      return { nom: majuscule(String(t.nom)), versions, fois: t.fois, hauteurs, note: `${nombre(versions.length, 'version', 'versions')} pour ${nombre(t.fois, 'emploi', 'emplois')}${suite}` };
+      // La clé française reste pour les tables (Diapason, la remise) ; l'écran dit le nom du métier, en anglais (D109).
+      return { nom: majuscule(String(t.nom)), affiche: nomDuType(String(t.nom)), versions, fois: t.fois, hauteurs, note: `${nombre(versions.length, 'version', 'versions')} pour ${nombre(t.fois, 'emploi', 'emplois')}${suite}` };
     });
   const zone = constat.scores?.accessibilite?.echecs?.zone ?? 0;
   // Le tri du relevé (D109) : ce qui n'est pas un composant, ce qui ne s'affiche pas dans cet état, ce qui reste à confirmer.

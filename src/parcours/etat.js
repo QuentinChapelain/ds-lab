@@ -119,7 +119,7 @@ function pagesValidees(sorties) {
  * @typedef {{ src: string, largeur: number, hauteur: number }} Image  une capture servie, et sa taille affichée
  * @typedef {import('./dette.js').Type['versions']} Versions
  * @typedef {{ captures: string, tailles: Record<string, [number, number]>, remplace: { cle: string, nom: string, phrase: string | null, versions: Versions, fois: number, hauteurs: number[], image: Image | null }[],
- *   pasEncore: { nom: string, versions: Versions, fois: number }[], autres: { cle: string, nom: string, image: Image | null }[] }} Composants  au moment des
+ *   pasEncore: { nom: string, affiche?: string, versions: Versions, fois: number }[], autres: { cle: string, nom: string, image: Image | null }[] }} Composants  au moment des
  *   composants (D101) : ceux de Diapason que les pages emploient, avec les versions qu'ils remplacent et leur capture à la marque ; les types
  *   relevés sans composant ; les autres composants
  * @typedef {{ pages: number, arrivees: number, total: number, manquantes: { titre: string, elements: number, cause: string | null }[] }} Livraison  la dernière vérification
@@ -669,7 +669,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null } = {})
       captures: d.captures,
       tailles,
       remplace,
-      pasEncore: d.composants.types.filter((t) => !composantDuType(t.nom)).map((t) => ({ nom: t.nom, versions: t.versions, fois: t.fois })),
+      pasEncore: d.composants.types.filter((t) => !composantDuType(t.nom)).map((t) => ({ nom: t.nom, affiche: t.affiche, versions: t.versions, fois: t.fois })),
       autres: COMPOSANTS.filter((c) => !remplace.some((x) => x.cle === c.cle)).map((c) => ({ cle: c.cle, nom: c.nom, image: image(c.cle) })),
     };
   };

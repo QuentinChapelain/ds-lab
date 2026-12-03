@@ -14,8 +14,8 @@ import { TEXTES } from '../report/textes.js';
 /** Identifiant d'une ligne du relevé : page (à partir de 1) et rang dans le relevé de la page. @param {number} page @param {number} index */
 export const idDe = (page, index) => `p${page + 1}-e${index}`;
 
-/** Type par rôle calculé ; le bouton se départage par son texte visible. */
-const TYPES_PAR_ROLE = /** @type {Record<string, string>} */ ({
+/** Type par rôle calculé ; le bouton et le lien se départagent par leur structure (D109). */
+export const TYPES_PAR_ROLE = /** @type {Record<string, string>} */ ({
   link: 'lien',
   textbox: 'champ de texte',
   searchbox: 'champ de texte',
@@ -54,11 +54,36 @@ const ZONE_MIN = 24;
  * @property {Ligne} ligne
  */
 
-/** Le type d'une ligne de pièce. @param {Ligne} l */
+/**
+ * Les types qu'un bouton ou un lien prend par sa structure (D109). Les clés restent en français dans les fichiers ;
+ * l'écran dit le nom du métier, en anglais (`nomDuType`).
+ */
+export const TYPES_DE_STRUCTURE = ['bouton avec texte', 'bouton avec texte et icône', 'bouton à icône seule', 'bouton à menu', 'lien avec icône', 'lien à icône seule', 'lien dans le texte', 'carte cliquable'];
+
+/**
+ * Le type d'une ligne de pièce. Un bouton, ou un lien habillé en bouton (une surface à lui, hors d'une phrase et d'une
+ * carte), se range par ce qu'on voit : à menu (il ouvre un menu), à icône seule, avec texte et icône, avec texte ; le
+ * rôle calculé reste celui du relevé. Un lien : carte cliquable, dans le texte, à icône seule, avec icône, lien.
+ * Une ligne d'un relevé d'avant n'a pas de structure : le bouton se départage par son texte, comme avant.
+ * @param {Ligne} l
+ */
 export function typeDe(l) {
-  if (l.sorte === 'role') return l.role === 'button' ? (l.texte ? 'bouton avec texte' : 'bouton à icône seule') : TYPES_PAR_ROLE[/** @type {string} */ (l.role)];
-  return /** @type {string} */ (l.piece?.type);
+  if (l.sorte !== 'role') return /** @type {string} */ (l.piece?.type);
+  const s = l.structure;
+  if (s && (l.role === 'button' || l.role === 'link')) {
+    if (l.role === 'button' || (s.surface && !s.carte && !s.dansLeTexte))
+      return s.menu ? 'bouton à menu' : !s.texte ? 'bouton à icône seule' : s.icone ? 'bouton avec texte et icône' : 'bouton avec texte';
+    return s.carte ? 'carte cliquable' : s.dansLeTexte ? 'lien dans le texte' : !s.texte ? 'lien à icône seule' : s.icone ? 'lien avec icône' : 'lien';
+  }
+  return l.role === 'button' ? (l.texte ? 'bouton avec texte' : 'bouton à icône seule') : TYPES_PAR_ROLE[/** @type {string} */ (l.role)];
 }
+
+/**
+ * Le nom du métier d'un type, en anglais : le seul que disent l'écran et le chat. Une seule table, dans les textes du
+ * constat (`noms`) ; un type qu'elle n'a pas (un type nouveau d'un rattachement) garde son nom, une majuscule devant.
+ * @param {string} type
+ */
+export const nomDuType = (type) => /** @type {Record<string, string>} */ (TEXTES.noms)[type.toLowerCase()] ?? type.charAt(0).toUpperCase() + type.slice(1);
 
 /** @param {Ligne} l @returns {Origine} */
 function origineDe(l) {
