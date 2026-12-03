@@ -7,7 +7,8 @@
  * L'écran des pages (D77) : `/vignette/<site>?page=<chemin>` rend la capture d'une page, ou son dessin ; un formulaire
  * envoyé (POST, `/pages/…`) passe à `poster`, puis le navigateur revient sur `/` (303), avec le refus d'une page ajoutée
  * dans l'adresse, pour le dire à côté du champ ; un formulaire envoyé depuis un écran revu (`/?voir=…`, D88) est refusé
- * (409). Rien d'autre ; un chemin qui sort d'une racine est un 404.
+ * (409). `/vie` rend le numéro du processus qui sert : la preuve qu'une inscription répond encore avant de l'arrêter
+ * (D108). Rien d'autre ; un chemin qui sort d'une racine est un 404.
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -70,6 +71,10 @@ export function servir(sources, { port = 4311, libre = false } = {}) {
         if (/[?&]voir=/.test(req.headers.referer ?? '')) return res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8' }).end('écran revu : rien ne s’enregistre');
         const q = await sources.poster(chemin, await champs(req));
         res.writeHead(303, { location: q && [...q].length ? `/?${q}` : '/' }).end();
+        return;
+      }
+      if (chemin === '/vie') {
+        res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(String(process.pid));
         return;
       }
       if (chemin === '/' || chemin === '/parcours.html') {

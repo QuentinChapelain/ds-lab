@@ -34,6 +34,12 @@ ds-lab fait ce chantier avec toi. Il mesure ce que tes pages affichent vraiment,
 
 ds-lab mesure ce que le navigateur affiche. Il lui faut donc une adresse, pas des fichiers : celle de ton site en ligne, ou celle de ton app lancée sur ton poste.
 
+En trois gestes :
+
+1. Installer ds-lab, une fois : `npm ci` dans le clone.
+2. Poser ton dossier des parties, une fois : `npm run parties`.
+3. Dans Claude Code, une nouvelle discussion depuis ce dossier, puis `/ds-lab`.
+
 **Ce qu'il te faut**
 
 | | |
@@ -52,13 +58,17 @@ npm --prefix atelier ci
 npx playwright-core install chromium
 ```
 
-**2. Créer ton dossier de travail.** L'outil y range tout ce qu'il produit. Ton code n'y est pas, et il n'y touche pas.
+**2. Poser ton dossier des parties**, une fois. Chaque discussion y aura sa partie, un dossier daté et numéroté où l'outil range tout ce qu'il produit. Ton code n'y est pas, et il n'y touche pas.
 
 ```
-npm run projet -- ~/mon-design-system
+npm run parties
 ```
 
-**3. Ouvrir ce dossier dans Claude Code et taper `/ds-lab`.** Le chat te demande une adresse : colle la tienne. Ensuite tu ne tapes plus de commande. Le chat conduit, le panneau montre.
+Il se pose dans `~/ds-lab-parties`. Pour le mettre ailleurs, nomme le dossier (`npm run parties -- <dossier>`), ou pose `DS_LAB_PARTIES` avant la commande. Il se pose aussi dans un dossier qui a déjà des choses : rien n'y est effacé.
+
+**3. Dans Claude Code, ouvrir une nouvelle discussion depuis ce dossier et taper `/ds-lab`.** Ta partie se pose seule. Le chat te demande une adresse : colle la tienne. Ensuite tu ne tapes plus de commande. Le chat conduit, le panneau montre. Une autre discussion, c'est une autre partie, même sur le même site ; revenir dans une discussion retrouve la sienne.
+
+Pour finir : fermer la discussion arrête ce qu'elle servait ; « on supprime » arrête et efface sa partie ; une partie dont rien n'a changé depuis 7 jours s'efface seule, sauf si tu as dit « garde cette partie ».
 
 **4. Jouer les quatre temps.** Tu décides trois fois ; l'outil fait le reste et te montre ce qu'il a fait.
 
@@ -84,7 +94,7 @@ npm run projet -- ~/mon-design-system
 
 **Pendant l'essai, l'outil** ne modifie pas ton site (il le lit comme un visiteur, dans son propre navigateur, sans fenêtre), ne pose rien dans ton code, et trie un site à la fois.
 
-**Pas de site sous la main ?** `npm run jeu -- ~/essai-ds-lab` pose le même dossier avec un site fictif, Orbe Café, servi sur ton poste. Sur ses trois pages : 70 valeurs mesurées, dont 33 couleurs ; sur les 56 changements proposés, les règles en tranchent 28 seules, il en reste 16 à valider d'un coup d'œil et 12 vraies décisions. Les exemples du dépôt sont tous fictifs : un dépôt public ne porte les données d'aucun site réel.
+**Pas de site sous la main ?** Dis « démo » au lieu d'une adresse : ta partie joue un site fictif, Orbe Café, servi sur ton poste. Sur ses trois pages : 70 valeurs mesurées, dont 33 couleurs ; sur les 56 changements proposés, les règles en tranchent 28 seules, il en reste 16 à valider d'un coup d'œil et 12 vraies décisions. Les exemples du dépôt sont tous fictifs : un dépôt public ne porte les données d'aucun site réel.
 
 ## Sa place à côté de tes outils
 

@@ -19,6 +19,7 @@
       "test/pannes-migration-chromium.test.js",
       "test/parcours-ecrans.test.js",
       "test/parcours-page.test.js",
+      "test/parties.test.js",
       "test/police-encre.test.js",
       "test/police-produit.test.js",
       "test/relecteur.test.js",

@@ -103,18 +103,29 @@ function poser(dossier, { depot, node = dirname(process.execPath) }, { sorte, ma
   mkdirSync(join(d, '.claude', 'skills'), { recursive: true });
   for (const [de, vers] of fichiers(clone)) copyFileSync(de, join(d, vers));
   symlinkSync(join(clone, 'skill', 'ds-lab'), join(d, '.claude', 'skills', 'ds-lab'));
-  // Le Node du clone devant : sous une autre version majeure, chaque commande sortirait en 2 (D40).
-  const reglages = {
+  writeFileSync(fReglages, `${JSON.stringify(reglagesDuClone(anciens, { clone, node }), null, 2)}\n`);
+  writeFileSync(join(d, marque), texte);
+  return { dossier: d, remis: contenu.length > 0 };
+}
+
+/**
+ * Les réglages de Claude Code d'un dossier branché sur le clone : DS_LAB, le Node du clone devant, le clone permis, le
+ * crochet de la description (D87). Les anciens réglages sont gardés ; `env` et `hooks` en plus s'y ajoutent (le dossier
+ * des parties, D108).
+ * @param {any} anciens @param {{ clone: string, node: string }} o
+ * @param {{ env?: Record<string, string>, hooks?: Record<string, unknown> }} [enPlus]
+ */
+export function reglagesDuClone(anciens, { clone, node }, enPlus = {}) {
+  return {
     ...anciens,
-    env: { ...(anciens.env ?? {}), DS_LAB: clone, PATH: [node, ...SYSTEME].join(':') },
+    // Le Node du clone devant : sous une autre version majeure, chaque commande sortirait en 2 (D40).
+    env: { ...(anciens.env ?? {}), DS_LAB: clone, PATH: [node, ...SYSTEME].join(':'), ...(enPlus.env ?? {}) },
     permissions: { ...(anciens.permissions ?? {}), additionalDirectories: [clone] },
     // La description de chaque commande, en français (D87) : un crochet refuse celle qui commence en anglais.
     hooks: {
       ...(anciens.hooks ?? {}),
       PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `"${join(node, 'node')}" "${join(clone, 'src', 'cli', 'description.js')}"` }] }],
+      ...(enPlus.hooks ?? {}),
     },
   };
-  writeFileSync(fReglages, `${JSON.stringify(reglages, null, 2)}\n`);
-  writeFileSync(join(d, marque), texte);
-  return { dossier: d, remis: contenu.length > 0 };
 }

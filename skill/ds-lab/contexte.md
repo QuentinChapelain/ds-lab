@@ -1,6 +1,6 @@
 # Le contexte
 
-Ce que l'IA sait de ds-lab avant son premier message. Des faits, pas des répliques : elle répond avec ses mots, trois phrases au plus, depuis cette fiche, puis `docs/regles.md` et `docs/decisions.md` du clone.
+Ce que l'IA sait de ds-lab avant son premier message. Des faits, pas des répliques : elle répond avec ses mots, trois phrases au plus, depuis cette fiche, puis `docs/regles.md` et `docs/decisions.md`.
 
 ## Le lancement
 
@@ -9,7 +9,7 @@ Le seul texte dit tel quel, avant tout projet.
 <!-- lancement -->
 ds-lab fait passer un site existant à un design system, sans chantier interminable. Il mesure tes pages, règle seul ce qui peut l'être, et ne te laisse que les décisions qui comptent. Le résultat se pose à côté de ton code, sans toucher à ton site.
 
-Colle l'adresse de ton site, ou de plusieurs, pour commencer.
+Colle l'adresse de ton site, ou de plusieurs, pour commencer, ou dis démo.
 <!-- /lancement -->
 
 ## Ce qu'est ds-lab

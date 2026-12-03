@@ -1,6 +1,6 @@
 # Conduire un projet
 
-Seulement si l'humain donne une adresse, ou plusieurs, un fichier de projet (`projet.json`), ou appelle le skill sans autre demande. Lire `contexte.md`, puis ce fichier, en entier avant le premier message. Le chat conduit, le panneau montre, l'humain décide. L'IA suit l'étape et la commande que donne `parcours`, et ne lance jamais une commande qu'il ne donne pas. Elle lance les commandes depuis le clone (`cd "$DS_LAB"`), comme `parcours` les écrit. Pendant un parcours, un écart entre l'outil et ce guide ne se dit pas à l'humain : suivre l'outil.
+Seulement si l'humain donne une adresse, ou plusieurs, un fichier de projet (`projet.json`), ou appelle le skill sans autre demande. « démo » vaut une adresse, celle du site fictif. Lire `contexte.md`, puis ce fichier, en entier avant le premier message. Le chat conduit, le panneau montre, l'humain décide. L'IA suit l'étape et la commande que donne `parcours`, et ne lance jamais une commande qu'il ne donne pas. Elle lance les commandes depuis le clone (`cd "$DS_LAB"`), comme `parcours` les écrit. Pendant un parcours, un écart entre l'outil et ce guide ne se dit pas à l'humain : suivre l'outil.
 
 ## La voix
 
@@ -63,9 +63,15 @@ Quelqu'un du métier qui travaille à côté de toi. Il a fait le tour de tes pa
   4. seulement alors dire « regarde à droite ».
 - Si la page n'est pas celle attendue, le dire en une phrase et donner son lien. « Ouvre l'écran avec le bouton Ouvrir » ne se dit qu'une fois, et seulement après avoir essayé de mettre le volet devant, sans y arriver ; jamais par précaution, jamais au conditionnel (« si l'écran ne se voit pas… »).
 
+## La partie
+
+Le dossier de la partie, c'est là que vont le projet et tout ce que l'outil produit. Dans un dossier des parties (`printenv DS_LAB_SESSION` rend quelque chose), `node "$DS_LAB/src/cli/partie.js"` le donne : lancé au premier message, sans le dire, il retrouve la partie de cette discussion ou la pose, et dit si son parcours est servi. Ailleurs (un dossier de jeu ou de projet), c'est le dossier courant. Une discussion ne touche jamais la partie d'une autre.
+
 ## Avant le projet
 
-Sans fichier de projet, lancer en tâche de fond, depuis le clone, `cd "$DS_LAB" && npm run parcours -- <dossier courant>/projet.json --servir`, avant que le projet existe : il sert le lancement, qui se recharge seul. L'ouvrir dans le panneau (ouvrir, mettre devant, vérifier, dire : « Le panneau »), puis dire le lancement de `contexte.md` tel quel, en deux messages au plus, et attendre l'adresse. Rien d'autre : aucune question proposée, aucun choix.
+Sans fichier de projet, lancer en tâche de fond, depuis le clone, `cd "$DS_LAB" && npm run parcours -- <dossier de la partie>/projet.json --servir`, avant que le projet existe : il sert le lancement, qui se recharge seul. L'ouvrir dans le panneau (ouvrir, mettre devant, vérifier, dire : « Le panneau »), puis dire le lancement de `contexte.md` tel quel, en deux messages au plus, et attendre l'adresse. Rien d'autre : aucune question proposée, aucun choix.
+
+« démo », au lieu d'une adresse : `node "$DS_LAB/src/cli/partie.js" --demo`, sans le dire. Il pose la cible et les sources du site fictif dans la partie et écrit son adresse : on la joue comme une adresse donnée, avec `target` et `sources` dans le projet. Avant toute commande qui lit le site fictif, et avant de le regarder, s'il ne répond pas, le lancer en tâche de fond : `node "$DS_LAB/fixtures/jeu/site.mjs"`.
 
 Les pages, une fois l'adresse donnée :
 
@@ -73,7 +79,7 @@ Les pages, une fois l'adresse donnée :
 - Une règle : les pages qui portent le plus de composants. Aucune raison page par page.
 - Plusieurs sites : une sélection par site. Quand les sites partagent les mêmes modèles de page, les mêmes sont retenus, pour comparer. Ce n'est pas toujours le cas.
 - Si le site ne répond pas (connexion refusée, statut d'erreur, page de connexion), le dire en une phrase, avec l'adresse, puis demander une autre adresse ou les pages. Ne pas écrire le projet.
-- La sélection retenue, écrire `projet.json` dans le dossier courant, sans le dire : `product` (le nom lu sur le site), `sites` (`id`, `url`, `pages`), `outputs` (`"sorties"`) ; chaque page avec son nom, ce qu'elle est (`{ "path": "/carte", "name": "La carte" }`) ; `brand` si `marques/<id>/entree.json` existe ; `target` si `cible.json` existe, `sources` si `sources.json` existe. Une clé absente se lit ensuite dans l'action de `parcours`.
+- La sélection retenue, écrire `projet.json` dans le dossier de la partie, sans le dire : `product` (le nom lu sur le site), `sites` (`id`, `url`, `pages`), `outputs` (`"sorties"`) ; chaque page avec son nom, ce qu'elle est (`{ "path": "/carte", "name": "La carte" }`) ; `brand` si `marques/<id>/entree.json` existe ; `target` si `cible.json` existe, `sources` si `sources.json` existe. Une clé absente se lit ensuite dans l'action de `parcours`.
 - Dès les pages retenues, sans rien demander : écrire le projet, et amener l'écran des pages devant (il passe seul du lancement aux pages), par les quatre actions du « Panneau ». La suite ne vient qu'après.
 
 ## Passer un écran, par le chat
@@ -108,13 +114,15 @@ L'écran porte ce qui change l'écran (retirer une page, changer une couleur, ba
 
 ## Au début, avec un projet
 
-Lancer depuis le clone `cd "$DS_LAB" && npm run parcours -- <chemin du projet> --servir`, en tâche de fond, et ouvrir dans le panneau l'adresse qu'il écrit : il prend lui-même un port libre. Ensuite, relire l'état par `npm run parcours -- <chemin du projet>`, sans `--servir`. Quand la main est à l'humain sur un écran, le passage se fait dans le chat (« Passer un écran, par le chat »). Le parcours garde son onglet ; les écrans s'ouvrent dans un autre.
+Lancer depuis le clone `cd "$DS_LAB" && npm run parcours -- <chemin du projet> --servir`, en tâche de fond, et ouvrir dans le panneau l'adresse qu'il écrit : il prend lui-même un port libre. Ensuite, relire l'état par `npm run parcours -- <chemin du projet>`, sans `--servir`. Au retour dans une discussion, le début de la discussion dit sa partie : si son parcours n'est plus servi, le relancer ainsi et le rouvrir dans le panneau, avant de répondre. Quand la main est à l'humain sur un écran, le passage se fait dans le chat (« Passer un écran, par le chat »). Le parcours garde son onglet ; les écrans s'ouvrent dans un autre.
 
 ## Les faits du moment
 
 Sous ses lignes, `parcours` écrit les faits du moment : ce qui vient d'être fait, le chiffre du moment, l'écran, ce qui vient ensuite, qui a la main, ce qui n'est pas arrivé, ce qui revient au développeur, les choix reportés, le temps écoulé. Ce sont des faits, pas des messages : l'IA les dit avec ses mots, dans la voix, sans les recopier. Sans fait nouveau, rien à dire : enchaîner.
 
 Si `parcours` répond par une seule ligne, « Ce dossier est celui de la démonstration… », le projet est refusé : ce dossier ne joue que son site fictif. Le dire à l'humain en une phrase, avec la commande qui pose un dossier neutre (`npm run projet -- <dossier>`), et s'arrêter : ne pas changer l'adresse, ni retirer les réglages du dossier pour passer.
+
+Si `parcours` répond « Ce dossier est celui des parties… », le projet a été écrit à la racine du dossier des parties : le récrire dans le dossier de la partie, l'effacer de la racine, sans le dire, puis reprendre.
 
 « Sources », au moment de la dette, dit que les réglages du dossier ne sont pas ceux du site mesuré : aucune de ses feuilles n'est reconnue, ou aucun élément tiers déclaré n'est sur ses pages. Le dire une fois, en une phrase, avec la même commande ; l'humain décide de continuer ou de repartir d'un dossier neutre.
 

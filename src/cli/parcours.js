@@ -19,10 +19,13 @@
  * ne répond pas sort en 1.
  * Dans un dossier de jeu, un projet écrit pour une autre adresse que son site fictif est refusé dès qu'il est lu (D107) :
  * une ligne qui nomme la commande du dossier neutre, sortie 1 ; servi, l'écran le dit à la place du parcours.
+ * À la racine du dossier des parties (D108), un projet est refusé, servi ou non : une ligne, sortie 1, rien ne reste
+ * en cours. Servi, le parcours s'inscrit dans le dossier du projet (`.servi.json` : son numéro, son adresse) et retire
+ * son inscription quand il s'arrête : la fin d'une discussion et « on supprime » l'arrêtent par elle.
  * Sortie 0 ; 2 sur un projet illisible ou une sortie illisible (D18). Une sortie absente n'est pas une panne : c'est un état.
  */
-import { existsSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { lancer } from './garde.js';
 import { lireProjet } from '../parcours/projet.js';
@@ -37,6 +40,7 @@ import { refusDuDossier } from '../parcours/jeu.js';
 import { feuillesEnDirect, ficheDe, guide, pageEnDirect } from '../parcours/remise.js';
 import { COMPOSANTS } from '../parcours/diapason.js';
 import { lignesDuRegard, regarderSite } from '../parcours/regarder.js';
+import { SERVI, refusALaRacine } from '../parcours/parties.js';
 
 const USAGE = 'npm run parcours -- --regarder <adresse> | <projet.json> [--servir] [--port <n>] [--passer <écran>] [--revenir] [--ajouter-page <adresse>] [--retirer-page <chemin>] [--site <id>]';
 
@@ -93,6 +97,12 @@ await lancer('parcours', async () => {
     throw new Error(`--passer : un de ${Object.keys(PASSAGES).join(', ')} (usage : ${USAGE})`);
   if (values.site !== undefined && !values['ajouter-page'] && !values['retirer-page']) throw new Error(`--site ne s'emploie qu'avec --ajouter-page ou --retirer-page (usage : ${USAGE})`);
   const fichier = positionals[0];
+  // La racine du dossier des parties n'a pas de projet (D108) : chaque partie a son dossier. Refusé avant tout, même servi.
+  const aLaRacine = refusALaRacine(dirname(resolve(fichier)));
+  if (aLaRacine) {
+    console.log(aLaRacine);
+    return 1;
+  }
   // Le dossier de jeu ne joue que son site (D107) : une autre adresse est refusée dès que le projet est lu, avant tout
   // geste. Servi, l'écran le dit à la place du parcours.
   /** @returns {string | null} */
@@ -204,8 +214,24 @@ await lancer('parcours', async () => {
   else if (refuse) console.log(`${refuse} L’écran le dit, sur ${s.adresse}.`);
   else console.log(`Lancement servi sur ${s.adresse} ; le projet n'existe pas encore (${fichier}) : l'écran des pages paraît dès qu'il est écrit.`);
   console.log('Ctrl+C pour arrêter.');
-  // Le Chromium des vignettes se ferme avec le serveur, sur Ctrl+C comme sur un arrêt demandé.
-  for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) process.on(signal, () => Promise.all([s.fermer(), v.fermer()]).then(() => process.exit(0)));
+  // L'inscription dans le dossier du projet (D108), retirée à l'arrêt, si elle est encore la sienne.
+  const inscription = join(dirname(resolve(fichier)), SERVI);
+  if (existsSync(dirname(inscription)))
+    writeFileSync(inscription, `${JSON.stringify({ pid: process.pid, port: Number(new URL(s.adresse).port), adresse: s.adresse, depuis: new Date().toISOString() }, null, 2)}\n`);
+  const desinscrire = () => {
+    try {
+      if (JSON.parse(readFileSync(inscription, 'utf8')).pid === process.pid) rmSync(inscription);
+    } catch {
+      // Déjà retirée.
+    }
+  };
+  process.on('exit', desinscrire);
+  // Le Chromium des vignettes se ferme avec le serveur, sur Ctrl+C comme sur un arrêt demandé ; trois secondes au plus.
+  for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM']))
+    process.on(signal, () => {
+      desinscrire();
+      Promise.race([Promise.all([s.fermer(), v.fermer()]), new Promise((ok) => setTimeout(ok, 3000))]).then(() => process.exit(0));
+    });
   return 0;
 });
 
