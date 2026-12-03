@@ -1,0 +1,114 @@
+body {
+  margin: 0;
+  font-family: sans-serif;
+  color: #373839;
+  background: #ffffff;
+}
+
+main {
+  padding: 24px;
+}
+
+/* Un aplat rouge qui ne porte en propre qu'un titre blanc ; ses cartes blanches portent les autres textes. */
+.aplat {
+  position: relative;
+  height: 360px;
+  padding: 24px;
+  background-color: #ca0c21;
+}
+
+.sur-rouge {
+  margin: 0 0 16px;
+  color: #ffffff;
+}
+
+.carte-blanche {
+  width: 360px;
+  padding: 16px;
+  border-radius: 8px;
+  background-color: #ffffff;
+}
+
+.titre-carte {
+  margin: 0;
+}
+
+/* Une carte posée en position absolue, sœur du texte qu'elle porte : sa couleur n'est pas celle d'un parent. */
+.flottante {
+  position: absolute;
+  top: 220px;
+  left: 24px;
+  width: 360px;
+  height: 80px;
+  border-radius: 8px;
+  background-color: #ffffff;
+}
+
+.texte-flottant {
+  position: absolute;
+  top: 250px;
+  left: 40px;
+  margin: 0;
+}
+
+/* Un aplat qui ne porte aucun texte en propre : sa couleur de texte, héritée, ne touche rien. */
+.aplat-cartes {
+  padding: 24px;
+  background-color: #1d6b3a;
+}
+
+.degrade {
+  padding: 24px;
+  background-image: linear-gradient(90deg, #333333, #ffffff);
+}
+
+.sur-degrade {
+  margin: 0;
+}
+
+.sur-photo {
+  position: relative;
+  height: 120px;
+}
+
+.fond-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 120px;
+}
+
+.texte-photo {
+  position: relative;
+  margin: 0;
+  padding: 24px;
+}
+
+.voile {
+  padding: 24px;
+  background-color: rgb(0 0 0 / 30%);
+}
+
+.sur-voile {
+  margin: 0;
+}
+
+/* Une image posée au-dessus du texte, sur sa gauche : le texte, sous elle, n'est pas « sur une image ». */
+.sous-photo-posee {
+  position: relative;
+  padding: 24px;
+  background-color: #ffffff;
+}
+
+.couvert {
+  margin: 0;
+}
+
+.posee {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.2;
+}

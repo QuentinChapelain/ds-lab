@@ -397,9 +397,12 @@ function pleinSources(records, solid = new Set()) {
     if (!rec.retained || !rec.props || !rec.text || rec.pseudo || rec.onImage) return;
     const fg = normalizeColor(rec.props['color'] ?? '');
     if (!fg) return;
-    const s = opaqueSource(records, i);
+    // D109 : le fond que le texte touche, quand le relevé le donne ; un texte non mesurable ne fait pas de plein.
+    if (rec.touche && 'non' in rec.touche) return;
+    const s = rec.touche && 'source' in rec.touche ? rec.touche.source : opaqueSource(records, i);
     if (s < 0) return;
-    const bg = /** @type {{ hex: string }} */ (normalizeColor(records[s].bg)).hex;
+    const bg = normalizeColor(records[s].bg)?.hex;
+    if (!bg || !isOpaque(bg)) return;
     const text = isOpaque(fg.hex) ? fg.hex : blend(fg.hex, bg);
     if (relativeLuminance(text) > relativeLuminance(bg) || solid.has(`${bg}|${text}`)) out.add(s);
   });
@@ -422,6 +425,8 @@ export function createRenderedAggregator({ solid = new Set() } = {}) {
   const byPage = {};
   const roles = new Set();
   let unmeasuredContrast = 0;
+  /** Textes non mesurables par raison : dégradé, image, transparence (D109). @type {Record<string, number>} */
+  const unmeasuredReasons = {};
   /** Rang de la page en cours (ordre des adresses). */
   let pageNo = -1;
   /**
@@ -729,7 +734,19 @@ export function createRenderedAggregator({ solid = new Set() } = {}) {
       unmeasuredContrast++;
       return;
     }
-    const eff = effectiveBackground(pc.records, index);
+    // D109 : le fond que le texte touche, lu sous sa première ligne ; un dégradé, une image, un voile : pas de paire,
+    // jamais une couleur inventée. Sans lui (un pseudo-élément, un relevé d'avant), les parents, comme avant.
+    const lu = rec.touche;
+    if (lu && 'non' in lu) {
+      unmeasuredContrast++;
+      unmeasuredReasons[lu.non] = (unmeasuredReasons[lu.non] ?? 0) + 1;
+      return;
+    }
+    const t = lu && 'bg' in lu ? lu : undefined;
+    const parParents = effectiveBackground(pc.records, index);
+    const touche = t ? normalizeColor(t.bg)?.hex : undefined;
+    const eff = touche ? { bg: touche, opacity: parParents.opacity, backgroundImage: false } : parParents;
+    const source = t ? t.source : opaqueSource(pc.records, index);
     const text = isOpaque(fg.hex) ? fg.hex : blend(fg.hex, eff.bg);
     const ratio = contrastRatio(text, eff.bg);
     const onWhite = isOpaque(fg.hex) ? fg.hex : blend(fg.hex, '#ffffff');
@@ -744,7 +761,7 @@ export function createRenderedAggregator({ solid = new Set() } = {}) {
     // J9 : texte sur image : pas de paire contre le fond recouvert (la mesure reste « à vérifier »).
     if (isOpaque(fg.hex) && !rec.pseudo && !rec.onImage) {
       // Paire rattachée aux lignes texte et fond (R2, R8, R9).
-      const bgUsage = plein.has(opaqueSource(pc.records, index)) ? 'plein' : 'fond';
+      const bgUsage = plein.has(source) ? 'plein' : 'fond';
       const threshold = rec.icon || large ? 3 : 4.5;
       const uk = `${text}|${eff.bg}|${bgUsage}|${threshold}`;
       const up = usagePairs.get(uk) ?? { text, bg: eff.bg, bgUsage, threshold, n: 0 };
@@ -775,11 +792,13 @@ export function createRenderedAggregator({ solid = new Set() } = {}) {
     else if (large) pair.nLarge++;
     if (!lv.AA) pair.belowAA++;
     if (!lv.AAA) pair.belowAAA++;
-    if (eff.opacity || eff.backgroundImage || rec.overlap || rec.onImage) {
+    // Un fond touché n'a plus le doute d'un élément posé hors de la lignée (R11 bis) : la pile l'a lu.
+    const overlap = !!rec.overlap && !touche;
+    if (eff.opacity || eff.backgroundImage || overlap || rec.onImage) {
       pair.uncertain.value++;
       if (eff.opacity) pair.uncertain.reasons.opacity++;
       if (eff.backgroundImage) pair.uncertain.reasons.backgroundImage++;
-      if (rec.overlap) pair.uncertain.reasons.overlap++;
+      if (overlap) pair.uncertain.reasons.overlap++;
       // J9 : motif ajouté seulement quand il sert (forme des paires inchangée sinon).
       if (rec.onImage) pair.uncertain.reasons.image = (pair.uncertain.reasons.image ?? 0) + 1;
     }
@@ -867,6 +886,7 @@ export function createRenderedAggregator({ solid = new Set() } = {}) {
         pairs: pairList,
         occurrences: pairList.reduce((t, p) => t + p.n, 0),
         unmeasured: unmeasuredContrast,
+        ...(Object.keys(unmeasuredReasons).length ? { unmeasuredReasons } : {}),
       },
     };
   }

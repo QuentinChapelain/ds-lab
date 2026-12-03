@@ -17,6 +17,35 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
+import { manifesteDe, reponseDeCopie } from '../browser/copie.js';
+
+/**
+ * La copie des pages d'un site servie sur 127.0.0.1, sur un port libre, aux chemins du site (D109) : l'avant et après
+ * montre la page figée, ses feuilles et ses images, pas le site en direct. Une adresse que la copie n'a pas : 404. Ce qui
+ * vient d'une autre origine (une police d'un autre site) reste chargé en direct par le navigateur.
+ * @param {string} dossier  la copie (`copie-des-pages/<site>` du projet)
+ * @returns {Promise<{ origine: string, fermer: () => Promise<void> }>}
+ */
+export function servirCopie(dossier) {
+  const m = manifesteDe(dossier);
+  if (!m) return Promise.reject(new Error(`${dossier} : pas de copie des pages`));
+  const site = m.origine;
+  const serveur = createServer((req, res) => {
+    const r = reponseDeCopie(dossier, new URL(req.url ?? '/', site).href);
+    if (!r) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('absente de la copie');
+      return;
+    }
+    res.writeHead(r.statut, { 'content-type': r.type || 'application/octet-stream', 'cache-control': 'no-store' }).end(r.corps);
+  });
+  return new Promise((ok, ko) => {
+    serveur.once('error', ko);
+    serveur.listen(0, '127.0.0.1', () => {
+      const a = /** @type {import('node:net').AddressInfo} */ (serveur.address());
+      ok({ origine: `http://127.0.0.1:${a.port}`, fermer: () => new Promise((f) => serveur.close(() => f())) });
+    });
+  });
+}
 
 const TYPES = /** @type {Record<string, string>} */ ({
   '.html': 'text/html; charset=utf-8',

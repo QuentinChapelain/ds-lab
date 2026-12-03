@@ -20,6 +20,8 @@
  * @property {boolean} [icon]         pseudo-élément dont le content est un glyphe de police d'icônes (R11 ter)
  * @property {boolean} [overlap]      porteur de texte dont le centre tombe sur un peintre hors de sa lignée (R11 bis)
  * @property {boolean} [onImage]      porteur de texte posé sur une image qui couvre son fond opaque (J9)
+ * @property {{ bg: string, source: number } | { non: string }} [touche]  porteur de texte : le fond qu'il touche, et le
+ *   relevé qui le peint (-1 : la toile ou un élément non relevé), ou pourquoi il n'est pas mesurable (D109)
  * @property {string} [selector]
  * @property {string} [role]
  * @property {string} [label]        Texte visible de l'élément (libellé d'un champ, titre d'un bloc), 31 caractères au plus (R-1)
@@ -554,6 +556,75 @@ function collectInPage(thirdSelectors = []) {
     let s = i;
     while (s >= 0 && !opaqueBg(records[s].bg ?? '')) s = records[s].parent;
     if (s >= 0 && onImage(elements[i], elements[s])) r.onImage = true;
+  });
+
+  // D109 : le fond qu'un texte touche, lu dans la pile des éléments sous le centre de sa première ligne, pas en
+  // remontant ses parents : une carte posée sur un aplat sans être le parent du texte porte ce texte. Le premier fond
+  // opaque rencontré décide, les voiles translucides au-dessus de lui composés ; un dégradé, une image qui couvre, un
+  // média : non mesurable, jamais une couleur inventée. Sans fond sous le texte, la toile de la page, blanche. Code dupliqué
+  // dans src/browser/simulate.js (contraste des cartes de la revue), les fonctions étant sérialisées dans la page.
+  if (!forced) {
+    forced = document.createElement('style');
+    forced.textContent = '*,*::before,*::after{pointer-events:auto!important}';
+    document.documentElement.appendChild(forced);
+  }
+  /** Le relevé d'un élément, pas celui de ses pseudo-éléments. @type {Map<Element, number>} */
+  const rangDe = new Map();
+  elements.forEach((e, i) => {
+    if (e && !records[i]?.pseudo && !rangDe.has(e)) rangDe.set(e, i);
+  });
+  /** @param {Element} el @returns {{ bg: string, source: number } | { non: string } | null} */
+  const fondTouche = (el) => {
+    const t = [...el.childNodes].find((n) => n.nodeType === 3 && (n.textContent ?? '').trim());
+    if (!t) return null;
+    const range = document.createRange();
+    range.selectNodeContents(t);
+    let r = [...range.getClientRects()].find((x) => x.width > 0 && x.height > 0);
+    if (!r) return null;
+    if (r.top + r.height / 2 < 0 || r.top + r.height / 2 > innerHeight || r.left + r.width / 2 < 0 || r.left + r.width / 2 > innerWidth) {
+      scrollTo(Math.max(0, scrollX + r.left + r.width / 2 - innerWidth / 2), Math.max(0, scrollY + r.top + r.height / 2 - innerHeight / 2));
+      r = [...range.getClientRects()].find((x) => x.width > 0 && x.height > 0);
+      if (!r) return null;
+    }
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return null;
+    // Un fond translucide (un voile) se compose avec ce qu'il couvre : un calcul, pas une couleur inventée.
+    /** @type {number[][]} */
+    const voiles = [];
+    /** @param {number[]} fond @param {number} source */
+    const compose = (fond, source) => {
+      let c = fond;
+      for (const v of voiles.reverse()) c = [0, 1, 2].map((k) => Math.round(v[k] * v[3] + c[k] * (1 - v[3])));
+      return { bg: `rgb(${c.join(', ')})`, source };
+    };
+    // Ce qui est sous le texte, pas ce qui le couvre (un bandeau fixe, un lien posé sur une carte) : la pile à partir du
+    // texte. Un texte que rien de lui ne montre à ce point n'est pas jugé ici.
+    const pile = document.elementsFromPoint(x, y);
+    const ici = pile.findIndex((e) => e === el || el.contains(e));
+    if (ici < 0) return null;
+    for (const e of pile.slice(ici)) {
+      if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|OBJECT|EMBED)$/.test(e.tagName)) return { non: 'image' };
+      const cs = getComputedStyle(e);
+      if (cs.backgroundImage.includes('gradient(')) return { non: 'dégradé' };
+      if (cs.backgroundImage.includes('url(') && bgCovers(cs)) return { non: 'image' };
+      const m = /^rgba?\(([^)]*)\)$/.exec(cs.backgroundColor.trim());
+      const parts = m ? m[1].split(/[\s,/]+/).filter(Boolean) : [];
+      const alpha = parts.length < 4 ? 1 : parts[3].endsWith('%') ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]);
+      if (!m || alpha === 0) continue;
+      const rgb = parts.slice(0, 3).map(Number);
+      if (alpha < 1) {
+        voiles.push([...rgb, alpha]);
+        continue;
+      }
+      return compose(rgb, rangDe.get(e) ?? -1);
+    }
+    return compose([255, 255, 255], -1);
+  };
+  records.forEach((r, i) => {
+    if (!r.retained || !r.text || r.pseudo || !elements[i]) return;
+    const f = fondTouche(elements[i]);
+    if (f) r.touche = f;
   });
   imageDone();
 

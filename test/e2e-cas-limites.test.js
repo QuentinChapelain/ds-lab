@@ -90,7 +90,11 @@ test('états forcés : hover, focus, active (R15)', () => {
   assert.ok(voile, `voile ${v.value} sur ${v.selector} absent (R15 bis)`);
 });
 
-test('contraste : texte posé sur un peintre marqué [V] overlap, témoins non marqués (R11 bis)', () => {
+test('contraste : texte posé sur un peintre jugé sur ce qu’il touche, texte sur image sans paire, témoins (R11 bis, D109)', () => {
+  // Le texte sur une image : pas de paire, compté non mesurable avec sa raison (D109).
+  for (const sel of E.contrast.sansPaire.selectors)
+    assert.ok(!R.contrast.pairs.some((/** @type {any} */ p) => p.selectors.includes(sel)), `${sel} : pas de paire`);
+  assert.deepEqual(R.contrast.unmeasuredReasons, E.contrast.sansPaire.unmeasuredReasons);
   for (const want of E.contrast.pairs) {
     const got = R.contrast.pairs.find((/** @type {any} */ p) => p.text === want.text && p.bg === want.bg);
     const label = `${want.text}/${want.bg}`;

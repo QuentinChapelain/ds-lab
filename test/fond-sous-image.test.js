@@ -87,13 +87,14 @@ test('J9 : sans image, ou image qui ne couvre pas l’élément : le plein reste
   assert.deepEqual(usagesOf('#d9d9d9'), ['plein']);
 });
 
-test('J9 : pas de paire de contraste contre un fond recouvert ; le texte sur l’image reste à vérifier', () => {
+test('J9 : pas de paire de contraste contre un fond recouvert ; le texte sur l’image est non mesurable (D109)', () => {
   const pairs = run.rendered.usages.pairs.filter((/** @type {any} */ p) => p.text === '#ffffff');
   const covered = ['#e5e5e5', '#e7e7e7'];
   assert.ok(!pairs.some((/** @type {any} */ p) => covered.includes(p.bg) || p.bgUsage === 'plein' && !['#dcdcdc', '#d9d9d9'].includes(p.bg)), JSON.stringify(pairs));
-  const onImage = run.rendered.contrast.pairs.filter((/** @type {any} */ p) => p.text === '#ffffff' && p.uncertain.reasons.image > 0);
-  assert.equal(onImage.reduce((/** @type {number} */ t, /** @type {any} */ p) => t + p.uncertain.reasons.image, 0), 2, 'deux textes sur image, à vérifier');
-  assert.ok(onImage.every((/** @type {any} */ p) => p.flag === '[V]'));
+  // D109 : un texte sur une image n'a plus de paire « à vérifier » contre le fond recouvert : il est compté non
+  // mesurable, avec sa raison ; jamais une couleur inventée.
+  assert.equal(run.rendered.contrast.unmeasuredReasons?.image, 2, 'deux textes sur image, non mesurables');
+  assert.ok(!run.rendered.contrast.pairs.some((/** @type {any} */ p) => p.text === '#ffffff' && p.uncertain.reasons.image > 0));
 });
 
 test('J9 : la simulation range le fond recouvert comme le relevé (fond, appliqué)', () => {

@@ -790,22 +790,94 @@ function versionInPage({ key, i, family, usage, lines = false, clip }) {
       }
       return [255, 255, 255];
     };
-    for (const j of [...new Set(ops.map((/** @type {any} */ op) => op.i))]) {
-      const e = sim.els[j];
-      const ecs = getComputedStyle(e);
-      const prop = ops.find((/** @type {any} */ op) => op.i === j).prop;
-      const border = usage === 'bordure';
-      const fg = rgb(border ? ecs.getPropertyValue(prop) : ecs.color);
-      if (!fg) continue;
-      const bg = border ? bgOf(e.parentElement) : bgOf(e);
-      const size = parseFloat(ecs.fontSize);
-      const large = size >= 24 || (size >= (14 * 96) / 72 && Number(ecs.fontWeight) >= 700);
-      const threshold = border || large ? 3 : 4.5;
+    // D109 : un texte se juge sur le fond qu'il touche, lu dans la pile des éléments sous le centre de sa première
+    // ligne, pas en remontant ses parents ; un dégradé, une image, un voile : pas de paire. Un fond ou un plein se juge
+    // sous les textes qui le touchent vraiment : la couleur de texte d'un aplat qui ne porte que des cartes n'est pas un
+    // texte. Code dupliqué dans src/browser/rendered.js (collectInPage), les fonctions étant sérialisées dans la page.
+    const pointeurs = document.createElement('style');
+    pointeurs.textContent = '*,*::before,*::after{pointer-events:auto!important}';
+    document.documentElement.appendChild(pointeurs);
+    const defile0 = [scrollX, scrollY];
+    /** @param {Element} t @returns {{ el: Element | null, bg: number[] } | null} */
+    const fondTouche = (t) => {
+      const n = [...t.childNodes].find((x) => x.nodeType === 3 && (x.textContent ?? '').trim());
+      if (!n) return null;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      let r = [...range.getClientRects()].find((x) => x.width > 0 && x.height > 0);
+      if (!r) return null;
+      if (r.top + r.height / 2 < 0 || r.top + r.height / 2 > innerHeight || r.left + r.width / 2 < 0 || r.left + r.width / 2 > innerWidth) {
+        scrollTo(Math.max(0, scrollX + r.left + r.width / 2 - innerWidth / 2), Math.max(0, scrollY + r.top + r.height / 2 - innerHeight / 2));
+        r = [...range.getClientRects()].find((x) => x.width > 0 && x.height > 0);
+        if (!r) return null;
+      }
+      // Un voile translucide se compose avec ce qu'il couvre.
+      /** @type {number[][]} */
+      const voiles = [];
+      /** @param {number[]} fond @param {Element | null} el */
+      const compose = (fond, el) => {
+        let c = fond;
+        for (const v of voiles.reverse()) c = [0, 1, 2].map((k) => Math.round(v[k] * v[3] + c[k] * (1 - v[3])));
+        return { el, bg: c };
+      };
+      // Ce qui est sous le texte, pas ce qui le couvre : la pile à partir du texte.
+      const pile = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const ici = pile.findIndex((x) => x === t || t.contains(x));
+      if (ici < 0) return null;
+      for (const x of pile.slice(ici)) {
+        if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|OBJECT|EMBED)$/.test(x.tagName)) return null;
+        const xs = getComputedStyle(x);
+        if (xs.backgroundImage.includes('gradient(')) return null;
+        if (xs.backgroundImage.includes('url(') && (/cover/.test(xs.backgroundSize) || /^100%( 100%)?$/.test(xs.backgroundSize) || xs.backgroundRepeat === 'repeat')) return null;
+        const m = /^rgba?\(([^)]*)\)$/.exec(xs.backgroundColor.trim());
+        const parts = m ? m[1].split(/[\s,/]+/).filter(Boolean) : [];
+        const alpha = parts.length < 4 ? 1 : parts[3].endsWith('%') ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]);
+        if (!m || alpha === 0) continue;
+        if (alpha < 1) {
+          voiles.push([...parts.slice(0, 3).map(Number), alpha]);
+          continue;
+        }
+        return compose(parts.slice(0, 3).map(Number), x);
+      }
+      return compose([255, 255, 255], null);
+    };
+    const hexOf = (/** @type {number[]} */ c) => '#' + c.map((n) => n.toString(16).padStart(2, '0')).join('');
+    /** @param {number[]} fg @param {number[]} bg @param {Element} t @param {boolean} graphique */
+    const juger = (fg, bg, t, graphique) => {
+      const ts = getComputedStyle(t);
+      const size = parseFloat(ts.fontSize);
+      const large = size >= 24 || (size >= (14 * 96) / 72 && Number(ts.fontWeight) >= 700);
+      const threshold = graphique || large ? 3 : 4.5;
       const [a, b] = [lum(fg), lum(bg)];
       const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      const hexOf = (/** @type {number[]} */ c) => '#' + c.map((n) => n.toString(16).padStart(2, '0')).join('');
       if (!contrast || ratio / threshold < contrast.ratio / contrast.threshold) contrast = { ratio: Math.round(ratio * 10000) / 10000, threshold, text: hexOf(fg), bg: hexOf(bg) };
+    };
+    /** Un porteur de texte : un nœud de texte non vide, à lui. @param {Element} t */
+    const porteTexte = (t) => [...t.childNodes].some((x) => x.nodeType === 3 && (x.textContent ?? '').trim()) && t.getClientRects().length > 0;
+    for (const j of [...new Set(ops.map((/** @type {any} */ op) => op.i))]) {
+      const e = sim.els[j];
+      const prop = ops.find((/** @type {any} */ op) => op.i === j).prop;
+      if (usage === 'bordure') {
+        const fg = rgb(getComputedStyle(e).getPropertyValue(prop));
+        if (fg) juger(fg, bgOf(e.parentElement), e, true);
+        continue;
+      }
+      if (usage === 'texte') {
+        const fg = rgb(getComputedStyle(e).color);
+        const f = fg && porteTexte(e) ? fondTouche(e) : null;
+        if (fg && f) juger(fg, f.bg, e, false);
+        continue;
+      }
+      // Un fond ou un plein : les textes qui le touchent.
+      for (const t of [e, ...e.querySelectorAll('*')]) {
+        if (!porteTexte(t)) continue;
+        const fg = rgb(getComputedStyle(t).color);
+        const f = fg ? fondTouche(t) : null;
+        if (fg && f && f.el === e) juger(fg, f.bg, t, false);
+      }
     }
+    pointeurs.remove();
+    scrollTo(defile0[0], defile0[1]);
   }
   // Lignes de texte visibles (boîtes de ligne), avec le bloc qui les porte, près de l'élément.
   /** @type {{ line: { x: number, y: number, width: number, height: number }, block: { x: number, y: number, width: number, height: number } }[]} */

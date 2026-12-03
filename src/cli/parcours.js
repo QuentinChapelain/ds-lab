@@ -37,7 +37,11 @@ import { calculerEtat, lignesTerminal } from '../parcours/etat.js';
 import { pageDuParcours } from '../parcours/page.js';
 import { ecranDeLancement, dessinDeVignette } from '../parcours/ecrans.js';
 import { faitsDuMoment } from '../parcours/faits.js';
-import { servir } from '../parcours/serveur.js';
+import { servir, servirCopie } from '../parcours/serveur.js';
+import { COPIE_DES_PAGES, manifesteDe, reponseDeCopie } from '../browser/copie.js';
+
+/** Les copies des pages servies pour l'avant et après, une par site, le temps que le parcours tourne (D109). @type {Map<string, { origine: string, fermer: () => Promise<void> }>} */
+const copiesServies = new Map();
 import { ajouterPage, choisirCouleur, composantsVus, confirmerMarque, copierMessage, detteVue, echangerAccent, fondationsVues, retirerPage, rouvrirRevue, validerPages, validerRendu, vignettes } from '../parcours/pages.js';
 import { ecranDesFiches, ecranDuGuide, ecranDuMauvaisDossier } from '../parcours/ecrans.js';
 import { refusDuDossier } from '../parcours/jeu.js';
@@ -204,10 +208,18 @@ await lancer('parcours', async () => {
         const p = q.get('page') ?? '';
         if (!site || !vue || !site.pages.includes(p)) return null;
         const adresse = new URL(p, site.origine).href;
-        await assurerSiteDemo([adresse]);
-        const r = await fetch(adresse, { signal: AbortSignal.timeout(10_000) });
         /** @param {string} c */
         const liens = (c) => (site.pages.includes(c) ? `${ici}/direct/${site.id}?page=${encodeURIComponent(c)}` : null);
+        // Une partie figée (D109) : la page, ses feuilles et ses images viennent de la copie, servie à part, pas du site.
+        const copie = join(projet.dossier, COPIE_DES_PAGES, site.id);
+        const fige = manifesteDe(copie) ? reponseDeCopie(copie, adresse) : null;
+        if (fige) {
+          let servie = copiesServies.get(copie);
+          if (!servie) copiesServies.set(copie, (servie = await servirCopie(copie)));
+          return { type: 'text/html; charset=utf-8', corps: pageEnDirect(fige.texte, adresse, { ...feuillesEnDirect(vue.dossierAjout), liens, servie: servie.origine }) };
+        }
+        await assurerSiteDemo([adresse]);
+        const r = await fetch(adresse, { signal: AbortSignal.timeout(10_000) });
         return { type: 'text/html; charset=utf-8', corps: pageEnDirect(await r.text(), r.url || adresse, { ...feuillesEnDirect(vue.dossierAjout), liens }) };
       },
       poster: async (chemin, c) => {
@@ -247,7 +259,7 @@ await lancer('parcours', async () => {
   // Le Chromium des vignettes se ferme avec le serveur, sur Ctrl+C comme sur un arrêt demandé ; trois secondes au plus.
   const arreter = () => {
     desinscrire();
-    Promise.race([Promise.all([s.fermer(), v.fermer()]), new Promise((ok) => setTimeout(ok, 3000))]).then(() => process.exit(0));
+    Promise.race([Promise.all([s.fermer(), v.fermer(), ...[...copiesServies.values()].map((c) => c.fermer())]), new Promise((ok) => setTimeout(ok, 3000))]).then(() => process.exit(0));
   };
   for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) process.on(signal, arreter);
   // L'extinction seule (D108) : sans demande depuis le délai, ni écran ouvert ni commande, le serveur s'arrête.

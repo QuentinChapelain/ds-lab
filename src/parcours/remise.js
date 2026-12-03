@@ -347,10 +347,12 @@ const attr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
  * media, comme verify les pose. Une feuille chargée par un script n'a pas de lien : la sienne n'est pas posée. Un
  * lien vers une autre page mesurée y mène en direct.
  * @param {string} html @param {string} adresse  l'adresse de la page sur le site
- * @param {{ tokens: string | null, ajouts: { feuille: string, texte: string }[], liens?: (chemin: string) => string | null }} feuilles
- *   liens : l'adresse en direct d'une autre page mesurée, ou null
+ * @param {{ tokens: string | null, ajouts: { feuille: string, texte: string }[], liens?: (chemin: string) => string | null, servie?: string }} feuilles
+ *   liens : l'adresse en direct d'une autre page mesurée, ou null ; servie : l'origine où la copie des pages est servie
+ *   (D109) : la base de la page, et toute adresse absolue du site dans une image, une source ou un lien de feuille, y
+ *   mènent ; sans elle, le site en direct
  */
-export function pageEnDirect(html, adresse, { tokens, ajouts, liens }) {
+export function pageEnDirect(html, adresse, { tokens, ajouts, liens, servie }) {
   const origine = new URL(adresse).origin;
   // Un lien vers une autre page mesurée reste en direct ; les autres mènent au site.
   const avecLiens = liens
@@ -371,8 +373,16 @@ export function pageEnDirect(html, adresse, { tokens, ajouts, liens }) {
     const media = /\bmedia\s*=\s*["']([^"']+)["']/i.exec(l)?.[1];
     return `${l}<style data-ds-lab-ajout${media ? ` media="${attr(media)}"` : ''}>${a.texte}</style>`;
   });
-  const tete = `<base href="${attr(adresse)}">${tokens !== null ? `<style data-ds-lab-ajout>${tokens}</style>` : ''}`;
-  return /<head\b[^>]*>/i.test(avecAjouts) ? avecAjouts.replace(/<head\b[^>]*>/i, (h) => `${h}${tete}`) : `${tete}${avecAjouts}`;
+  // La copie servie (D109) : une adresse absolue du site dans une image, une source ou un lien de feuille mène à la copie.
+  const sur = servie
+    ? avecAjouts
+        .replace(/(\b(?:src|srcset|poster)\s*=\s*["'])([^"']*)/gi, (_, a, v) => `${a}${v.split(origine).join(servie)}`)
+        .replace(/<link\b[^>]*>/gi, (l) => l.split(origine).join(servie))
+    : avecAjouts;
+  const u = new URL(adresse);
+  const base = servie ? `${servie}${u.pathname}${u.search}` : adresse;
+  const tete = `<base href="${attr(base)}">${tokens !== null ? `<style data-ds-lab-ajout>${tokens}</style>` : ''}`;
+  return /<head\b[^>]*>/i.test(sur) ? sur.replace(/<head\b[^>]*>/i, (h) => `${h}${tete}`) : `${tete}${sur}`;
 }
 
 /**

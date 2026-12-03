@@ -233,33 +233,29 @@
     }
   },
   "contrast": {
+    "sansPaire": {
+      "selectors": [
+        "p.sur-image"
+      ],
+      "unmeasuredReasons": {
+        "dégradé": 1,
+        "image": 1
+      },
+      "how": "D109 : le texte est peint sur img.fond ; la pile sous sa ligne donne l'image avant tout fond : pas de paire, compté non mesurable (image), jamais le blanc du body. Avant D109 : une paire #ffffff/#ffffff marquée [V] (R11 bis). Un texte de la page est sur un dégradé : non mesurable (dégradé), il n'était pas dans ces paires"
+    },
     "pairs": [
       {
-        "text": "#ffffff",
-        "bg": "#ffffff",
-        "ratio": 1,
-        "n": 1,
-        "flag": "[V]",
-        "overlap": 1,
-        "selectors": [
-          "p.sur-image"
-        ],
-        "how": "le fond effectif par ancêtres est blanc (body) alors que le texte est peint sur img.fond : ratio faux, donc marqué [V] (R11 bis)",
-        "belowAA": 1,
-        "nIcon": 0
-      },
-      {
         "text": "#f5f5f5",
-        "bg": "#ffffff",
-        "ratio": 1.0902,
+        "bg": "#000000",
+        "ratio": 19.262,
         "n": 1,
-        "flag": "[V]",
-        "overlap": 1,
+        "flag": null,
+        "overlap": 0,
         "selectors": [
           "span.pose"
         ],
-        "how": "peint sur div.pave (absolute, fond noir), qui n'est pas son ancêtre ; culori wcagContrast('#f5f5f5','#ffffff') → 1.09023…",
-        "belowAA": 1,
+        "how": "D109 : peint sur div.pave (absolute, fond noir), qui n'est pas son ancêtre : la pile sous sa ligne le donne, la paire se juge sur le noir, sans doute ; contrastRatio('#f5f5f5','#000000') → 19.26197…. Avant D109 : sur le blanc du body, 1,09, marquée [V] (R11 bis)",
+        "belowAA": 0,
         "nIcon": 0
       },
       {

@@ -228,7 +228,7 @@ const LUES = new Map();
 /**
  * La réponse d'une adresse dans la copie (GET), redirections suivies ; null si la copie ne l'a pas.
  * @param {string} dossier @param {string} url
- * @returns {{ statut: number, texte: string } | null}
+ * @returns {{ statut: number, texte: string, corps: Buffer, type: string } | null}  corps : les octets ; type : le type du contenu
  */
 export function reponseDeCopie(dossier, url) {
   const f = join(dossier, ARCHIVE);
@@ -248,7 +248,8 @@ export function reponseDeCopie(dossier, url) {
     }
     const c = r.content ?? {};
     const brut = c._file ? readFileSync(join(dossier, c._file)) : Buffer.from(c.text ?? '', c.encoding === 'base64' ? 'base64' : 'utf8');
-    return { statut: r.status, texte: brut.toString('utf8') };
+    const type = String((r.headers ?? []).find((/** @type {any} */ h) => String(h.name).toLowerCase() === 'content-type')?.value ?? c.mimeType ?? '');
+    return { statut: r.status, texte: brut.toString('utf8'), corps: brut, type };
   }
   return null;
 }
