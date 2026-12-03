@@ -11,7 +11,7 @@
  * Le guidage (D47, src/composants/guidage.js) ajoute ce qu'il reste à faire, les défauts et les différences de chaque
  * version ; il ne change aucun chiffre.
  */
-import { occurrence, gabarit, identiteElement, apparenceDe, nomDeVersion } from './pieces.js';
+import { occurrence, gabarit, identiteElement, apparenceDe, nomDeVersion, comptee, typeDe } from './pieces.js';
 import { candidats } from './blocs.js';
 import { scores } from './scores.js';
 import { TEXTES } from '../report/textes.js';
@@ -116,7 +116,16 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
   const nbPages = vues.length;
   const premierePage = vues[0]?.i ?? 0;
   const lignes = releve.lignes;
-  const occ = lignes.filter((l) => l.sorte !== 'bloc').map(occurrence);
+  // Seules les pièces vues ou à confirmer sont comptées ; les autres sont listées à part, avec leur motif (D109). Comme
+  // dans les chiffres, une pièce du gabarit (la même sur chaque page) n'y est dite qu'une fois, sur la première page.
+  const occ = lignes.filter((l) => l.sorte !== 'bloc' && comptee(l)).map(occurrence);
+  const gabaritDeTout = gabarit(lignes.filter((l) => l.sorte !== 'bloc').map(occurrence), nbPages, identiteElement);
+  /** @param {string[]} etats */
+  const triDe = (etats) =>
+    lignes
+      .filter((l) => l.sorte !== 'bloc' && etats.includes(String(l.affichage?.etat)) && (!gabaritDeTout.has(l.id) || l.page === premierePage))
+      .map((l) => ({ id: l.id, page: releve.pages[l.page]?.nom ?? '', type: typeDe(l), motif: String(l.affichage?.motif ?? ''), endroit: l.endroit, selecteur: l.selecteur, extrait: l.extrait }));
+  const tri = { ecartees: triDe(['ecartee', 'fondue']), nonAffichees: triDe(['non-affichee']), aConfirmer: triDe(['a-confirmer']) };
   const duGabarit = gabarit(occ, nbPages, identiteElement);
   const cands = candidats(lignes.filter((l) => l.sorte === 'bloc'), nbPages);
 
@@ -213,6 +222,7 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
     types: sortie,
     graphiques: graphiques(sortie, releve.frameworks),
     nonIdentifies,
+    tri,
     decisionsSansCible: sansCible,
     limites: TEXTES.limites.map((/** @type {string} */ l) => l.replace('{largeur}', largeur).replace('{pages}', String(nbPages)).replace('{date}', releve.date)),
   };

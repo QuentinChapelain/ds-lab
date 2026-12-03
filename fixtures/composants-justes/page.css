@@ -1,0 +1,142 @@
+body {
+  margin: 0;
+  font-family: sans-serif;
+  color: #222222;
+  background: #ffffff;
+}
+
+main {
+  position: relative;
+  height: 760px;
+  padding: 24px;
+}
+
+.bouton {
+  padding: 8px 16px;
+  border: 1px solid #555555;
+  border-radius: 4px;
+  background: #f2f2f2;
+  font: inherit;
+}
+
+/* Un panneau replié : le champ est dans la page, rien ne s'en voit. */
+.replie {
+  height: 0;
+  overflow: hidden;
+}
+
+/* L'intérieur d'une liste fermée, rangé hors de la fenêtre. */
+.liste-fermee {
+  position: absolute;
+  top: 0;
+  left: -9999px;
+}
+
+/* La croix d'une recherche vide : la pièce est là, elle ne peint rien. */
+.effacer {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.effacer span {
+  opacity: 0;
+}
+
+/* Une case dessinée par son libellé, la vraie case invisible. */
+.case {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.case input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.case .boite {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #555555;
+  border-radius: 2px;
+}
+
+/* Un interrupteur dessiné par son parent : la vraie case est invisible, posée dessus. */
+.interrupteur {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 24px;
+}
+
+.interrupteur input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+}
+
+.piste {
+  display: block;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: #999999;
+}
+
+/* Une infobulle fermée : présente, transparente. */
+.infobulle {
+  position: absolute;
+  top: 120px;
+  left: 480px;
+  background: #ffffff;
+  opacity: 0;
+}
+
+.liste {
+  display: inline-block;
+  padding: 4px;
+  border: 1px solid #555555;
+}
+
+.inerte {
+  pointer-events: none;
+}
+
+/* Un bouton dont seul le haut se voit. */
+.coupe {
+  width: 160px;
+  height: 12px;
+  overflow: hidden;
+}
+
+.grand {
+  height: 40px;
+}
+
+.phrase {
+  width: 260px;
+}
+
+.sous-le-bandeau {
+  position: fixed;
+  bottom: 40px;
+  left: 24px;
+}
+
+.bandeau {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  height: 120px;
+  padding: 0 24px;
+  color: #ffffff;
+  background: #333333;
+}

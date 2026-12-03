@@ -388,6 +388,15 @@ ${encadreAFaire(b.aFaire)}</article>`,
         )
         .join('\n')}</section>`
     : '';
+  // Le tri du relevé (D109) : une ligne par pièce, son type, son motif, son endroit et son code ; aucune capture.
+  const partieTri = triDuConstat(c)
+    .map(
+      ([cle, xs]) =>
+        `<section class="partie" id="${cle}"><h2>${esc(G.sections[cle])} (${xs.length})</h2><ul>${xs
+          .map((x) => `<li>${esc(x.type)} : ${esc(x.motif)} · ${esc(x.page)}${x.endroit ? ` · ${esc(x.endroit)}` : ''} · <code>${esc(x.extrait)}</code></li>`)
+          .join('')}</ul></section>`,
+    )
+    .join('\n');
   const sansCible = c.decisionsSansCible.length
     ? `<section class="partie"><h2>${esc(G.sections.sansCible)}</h2><ul>${c.decisionsSansCible.map((x) => `<li>${esc(x.texte)}</li>`).join('')}</ul></section>`
     : '';
@@ -415,6 +424,7 @@ ${sommaire(c)}
 ${partieDoublons}
 ${partieUne}
 ${partieBlocs}
+${partieTri}
 ${sansCible}
 ${lire}
 <section class="partie"><h2>${esc(G.sections.limites)}</h2><ul class="limites">${c.limites.map((/** @type {string} */ l) => `<li>${esc(l)}</li>`).join('')}</ul></section>
@@ -423,6 +433,13 @@ ${lire}
 </html>
 `;
 }
+
+/**
+ * Les listes non vides du tri (D109), dans l'ordre : écartées, non affichées, à confirmer.
+ * @param {Constat} c
+ * @returns {['ecartees' | 'nonAffichees' | 'aConfirmer', { type: string, motif: string, page: string, endroit: string, extrait: string }[]][]}
+ */
+const triDuConstat = (c) => /** @type {const} */ (['ecartees', 'nonAffichees', 'aConfirmer']).map((k) => /** @type {[typeof k, any[]]} */ ([k, c.tri?.[k] ?? []])).filter(([, xs]) => xs.length);
 
 // ------------------------------------------------------------------------------------------------------------ Markdown
 
@@ -469,6 +486,8 @@ function markdownConstat(c) {
     l.push('', ...code(c.nonIdentifies.map((b) => ({ nom: b.bloc, pages: b.pages, code: b.code, apparences: b.apparences }))), '');
     for (const b of c.nonIdentifies) l.push(`**${G.type.aFaire}** (\`${b.bloc}\`) : ${b.aFaire}`, '');
   }
+  for (const [cle, xs] of triDuConstat(c))
+    l.push(`## ${G.sections[cle]} (${xs.length})`, '', ...xs.map((x) => `- ${x.type} : ${x.motif} · ${x.page}${x.endroit ? ` · ${x.endroit}` : ''} · \`${x.extrait.replace(/`/g, "'")}\``), '');
   if (c.decisionsSansCible.length) l.push(`## ${G.sections.sansCible}`, '', ...c.decisionsSansCible.map((x) => `- ${x.texte}`), '');
   l.push(`## ${G.sections.lire}`, '', ...Object.entries(TEXTES.definitions).map(([mot, texte]) => `- **${mot}** : ${texte}`), '');
   l.push(`## ${G.sections.limites}`, '', ...c.limites.map((/** @type {string} */ x) => `- ${x}`), '');

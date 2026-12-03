@@ -54,8 +54,8 @@ const ZONE_MIN = 24;
  * @property {Ligne} ligne
  */
 
-/** @param {Ligne} l */
-function typeDe(l) {
+/** Le type d'une ligne de pièce. @param {Ligne} l */
+export function typeDe(l) {
   if (l.sorte === 'role') return l.role === 'button' ? (l.texte ? 'bouton avec texte' : 'bouton à icône seule') : TYPES_PAR_ROLE[/** @type {string} */ (l.role)];
   return /** @type {string} */ (l.piece?.type);
 }
@@ -65,6 +65,26 @@ function origineDe(l) {
   if (l.piece) return { cle: 'framework', libelle: l.piece.framework, nom: l.piece.nom };
   if (l.classes.length) return { cle: 'equipe', libelle: TEXTES.origines.equipe, nom: l.classes[0] };
   return { cle: 'nu', libelle: TEXTES.origines.nu, nom: l.balise };
+}
+
+/**
+ * Une pièce comptée : vue ou à confirmer (D109). Une ligne d'un relevé d'avant n'a pas d'affichage : elle compte.
+ * @param {{ affichage?: { etat: string } }} l
+ */
+export const comptee = (l) => !l.affichage || l.affichage.etat === 'vue' || l.affichage.etat === 'a-confirmer';
+
+/**
+ * Le motif d'une pièce fondue, et l'identifiant de la pièce qui la contient, une fois les lignes d'une page nommées.
+ * @param {Ligne[]} lignes  les lignes d'une page
+ */
+export function nommerFondues(lignes) {
+  for (const l of lignes) {
+    const a = l.affichage;
+    if (a?.etat !== 'fondue' || typeof a.dans !== 'number') continue;
+    const o = lignes.find((x) => x.index === a.dans);
+    l.affichage = { etat: 'fondue', motif: `partie de « ${o ? typeDe(o) : '?'} »`, dans: o?.id ?? '' };
+  }
+  return lignes;
 }
 
 /** @param {string} type @param {Origine} o */

@@ -167,9 +167,17 @@ function composants(constat) {
       return { nom: majuscule(String(t.nom)), versions, fois: t.fois, hauteurs, note: `${nombre(versions.length, 'version', 'versions')} pour ${nombre(t.fois, 'emploi', 'emplois')}${suite}` };
     });
   const zone = constat.scores?.accessibilite?.echecs?.zone ?? 0;
+  // Le tri du relevé (D109) : ce qui n'est pas un composant, ce qui ne s'affiche pas dans cet état, ce qui reste à confirmer.
+  const tri = (/** @type {string} */ k) => (constat.tri?.[k] ?? []).length;
+  const [ec, na, ac] = [tri('ecartees'), tri('nonAffichees'), tri('aConfirmer')];
   return {
     types,
     aussi: [
+      ...(ec ? [ec > 1 ? `${ec} pièces écartées : ce ne sont pas des composants.` : '1 pièce écartée : ce n’est pas un composant.'] : []),
+      ...(na
+        ? [`${nombre(na, 'pièce non affichée', 'pièces non affichées')} dans cet état (un panneau replié, une liste fermée) : ${na > 1 ? 'comptées' : 'comptée'} à part, pour la migration du code.`]
+        : []),
+      ...(ac ? [ac > 1 ? `${ac} pièces à confirmer, comptées sous leur type.` : '1 pièce à confirmer, comptée sous son type.'] : []),
       ...(ch.nonIdentifies ? [`${nombre(ch.nonIdentifies, 'bloc répété', 'blocs répétés')} que l’outil ne sait pas nommer, à trier plus tard.`] : []),
       ...(zone ? [`${zone} ${zone > 1 ? 'éléments' : 'élément'} sur ${ch.elements ?? 0} ${zone > 1 ? 'ont' : 'a'} une zone de clic de moins de 24 px.`] : []),
     ],

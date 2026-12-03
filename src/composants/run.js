@@ -19,7 +19,7 @@ import { stampOf, freeOutputDir } from '../report/json.js';
 import { ecrireConstat } from '../report/constat.js';
 import { construireConstat, aCapturer } from './constat.js';
 import { lireDecisions } from './decisions.js';
-import { idDe } from './pieces.js';
+import { idDe, nommerFondues } from './pieces.js';
 
 /** Densité des captures : pixels de l'image par px CSS. */
 const DENSITE = 2;
@@ -95,7 +95,7 @@ export async function runComposants(opts) {
         const nav = await gotoAndSettle(page, url, { waitMs });
         if (typeof nav.status === 'number' && nav.status >= 400) throw new Error(`statut HTTP ${nav.status}`);
         const releve = await releverPieces(page, { pieces });
-        lignes.push(...releve.map((r) => ({ ...r, page: i, id: idDe(i, r.index) })));
+        lignes.push(...nommerFondues(releve.map((r) => ({ ...r, page: i, id: idDe(i, r.index) }))));
         pages.push({ adresse: url, nom, statut: nav.status });
         onglets.set(i, page);
         log(`${url} : ${releve.length} lignes de relevé (pièces et blocs)`);

@@ -61,7 +61,10 @@
       "nonIdentifies": "Non identifiés",
       "lire": "Comment lire ce constat",
       "limites": "Limites de cet audit",
-      "sansCible": "Décisions sans cible"
+      "sansCible": "Décisions sans cible",
+      "ecartees": "Écartées : pas des composants",
+      "nonAffichees": "Non affichées dans cet état",
+      "aConfirmer": "À confirmer"
     },
     "type": {
       "fois": [

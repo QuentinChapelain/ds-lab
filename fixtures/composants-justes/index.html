@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Des pièces justes et des pièces fausses</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<main>
+<h1>Des pièces justes et des pièces fausses</h1>
+
+<p><button type="button" class="bouton" id="envoyer">Envoyer</button></p>
+
+<div class="replie" id="filtres">
+  <label for="nom">Nom</label> <input type="text" id="nom">
+</div>
+
+<div class="liste-fermee"><input type="text" aria-label="Chercher une ville" id="ville"></div>
+
+<p><input type="search" aria-label="Recherche" class="recherche"> <button type="button" class="effacer" aria-label="Effacer la recherche" id="effacer"><span>×</span></button></p>
+
+<p><label class="case"><input type="checkbox" id="lettre"><span class="boite"></span> Recevoir la lettre</label></p>
+
+<div role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="villes" class="liste" tabindex="0" id="liste">
+  <input type="text" aria-label="Ville de départ" readonly id="depart">
+</div>
+<ul role="listbox" id="villes" hidden><li role="option">Lyon</li></ul>
+
+<p><button type="button" class="bouton inerte" id="inerte">Bientôt</button></p>
+
+<div class="coupe"><button type="button" class="bouton grand" id="coupe">À moitié</button></div>
+
+<div class="interrupteur"><input type="checkbox" role="switch" aria-label="Carte" id="carte"><span class="piste"></span></div>
+
+<div class="infobulle"><a href="#en" id="anglais">English</a></div>
+
+<p class="phrase">Pour en savoir plus, lisez <a href="#guide" id="guide">le guide complet des réglages de votre compte</a> avant de commencer.</p>
+
+<button type="button" class="bouton sous-le-bandeau" id="dessous">Sous le bandeau</button>
+</main>
+<div class="bandeau" role="region" aria-label="Cookies"><p>Ce site dépose des cookies. <button type="button" class="bouton" id="accepter">Tout accepter</button></p></div>
+</body>
+</html>

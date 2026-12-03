@@ -115,6 +115,7 @@
       "test/champ-carte-jetons.test.js",
       "test/cible-marque.test.js",
       "test/color.test.js",
+      "test/composants-justes.test.js",
       "test/composants-textes.test.js",
       "test/copie-des-pages.test.js",
       "test/css-commande.test.js",

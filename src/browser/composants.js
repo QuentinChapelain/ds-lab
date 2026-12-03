@@ -39,6 +39,13 @@ const ROLES = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'listbox', 
  * @property {string} endroit                  repère de la page et titre qui précède
  * @property {string} extrait                  HTML de la pièce, enfants repliés, 200 caractères au plus
  * @property {number[]} [ancetres]             bloc : rangs des blocs qui le contiennent
+ * @property {Affichage} [affichage]           pièce : ce que le navigateur en montre (D109) ; absent d'un relevé d'avant
+ *
+ * @typedef {object} Affichage
+ * @property {'vue' | 'a-confirmer' | 'non-affichee' | 'ecartee' | 'fondue'} etat
+ * @property {string} [motif]                  sauf vue
+ * @property {number} [points]                 points sur cinq où la pièce est donnée en premier
+ * @property {number | string} [dans]          fondue : le rang de la pièce qui la contient dans la page, puis son identifiant
  */
 
 /**
@@ -53,6 +60,8 @@ function releverDansLaPage({ pieces, roles }) {
   /** @type {Set<Element>} */
   const tab = w.__dsTabVu ?? new Set();
   const ROLES = new Set(roles);
+  /** Les rôles d'une commande : une pièce qu'ils contiennent s'y fond. Un menu ou une fenêtre contient des pièces à elles. */
+  const COMMANDES = new Set(['button', 'link', 'textbox', 'searchbox', 'combobox', 'checkbox', 'radio', 'switch', 'tab']);
   const GROUPES = '[role="tablist"], [role="menu"], [role="menubar"], [role="radiogroup"], [role="listbox"], [role="tree"], [role="grid"]';
   const REPERES = /** @type {Record<string, string>} */ ({ HEADER: 'en-tête', NAV: 'navigation', MAIN: 'contenu', FOOTER: 'pied de page', ASIDE: 'à côté' });
   const body = document.body;
@@ -164,6 +173,10 @@ function releverDansLaPage({ pieces, roles }) {
   const cibles = [];
   /** @type {Set<Element>} */
   const racines = new Set();
+  /** Rang dans le relevé de chaque élément d'un rôle relevé. @type {Map<Element, number>} */
+  const rangDe = new Map();
+  /** Les pièces à regarder une fois tout mesuré : faire défiler la page avant changerait un en-tête collant. @type {{ index: number, el: Element, cible: Element, cibles: Element[] }[]} */
+  const aRegarder = [];
   for (const el of aRole) {
     const chaine = [el];
     for (let a = el.parentElement; a && a !== body && compte.get(a) === 1 && !typee(a); a = a.parentElement) chaine.push(a);
@@ -217,7 +230,18 @@ function releverDansLaPage({ pieces, roles }) {
       endroit: endroit(el),
       extrait: extrait(racine),
     });
-    cibles.push(label && racine === el && label.contains(el) ? label : racine);
+    const cible = label && racine === el && label.contains(el) ? label : racine;
+    cibles.push(cible);
+    rangDe.set(el, out.length - 1);
+    // Une pièce dans une commande relevée (le champ d'une liste déroulante) se fond dans cette commande (D109).
+    let dans = /** @type {number | undefined} */ (undefined);
+    for (let a = el.parentElement; a && a !== body; a = a.parentElement)
+      if (rangDe.has(a) && COMMANDES.has(/** @type {any} */ (ax.get(a)).role)) {
+        dans = rangDe.get(a);
+        break;
+      }
+    if (dans !== undefined) out[out.length - 1].affichage = { etat: 'fondue', dans };
+    else aRegarder.push({ index: out.length - 1, el, cible, cibles: [racine, ...(/** @type {any} */ (el).labels ?? [])] });
   }
   // Pièces sans rôle d'une signature qui donne un type, hors d'une pièce d'un rôle relevé.
   /** @param {Element} el */
@@ -242,6 +266,7 @@ function releverDansLaPage({ pieces, roles }) {
       extrait: extrait(el),
     });
     cibles.push(el);
+    aRegarder.push({ index: out.length - 1, el, cible: el, cibles: [el] });
   }
   // Blocs : une classe et une surface visible, hors de toute pièce ; chacun dit les blocs qui le contiennent.
   /** @param {Element} el */
@@ -276,6 +301,107 @@ function releverDansLaPage({ pieces, roles }) {
     return JSON.stringify([(/** @type {Element} */ (el.cloneNode(false))).outerHTML, String(/** @type {any} */ (el).innerText ?? '').replace(/\s+/g, ' ').trim(), Math.round(b.width), Math.round(b.height)]);
   };
   w.__dsEmpreintes = cibles.map((el) => w.__dsEmpreinte(el));
+
+  // L'affichage de chaque pièce (D109) : peinte ou non, puis le navigateur la donne-t-il en premier à sa place ? La pièce
+  // est amenée dans la fenêtre, puis cinq points : le centre et quatre points au quart de la boîte depuis chaque bord
+  // (aux coins exacts, un bouton rond échouerait à tort). Vue à 3 points sur 5 ; couverte par un élément fixe ou collant,
+  // ou vue à 1 ou 2 points : à confirmer ; à 0 point : non affichée dans cet état (panneau replié, liste fermée).
+  /** Opacité cumulée jusqu'à la racine. @param {Element} el */
+  const opacite = (el) => {
+    let o = 1;
+    for (let x = /** @type {Element | null} */ (el); x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity);
+    return o;
+  };
+  const transparent = (/** @type {string} */ c) => /^(transparent|rgba\(.*,\s*0\))$/.test(c.trim());
+  /** Ce qui se voit d'un élément lui-même : fond, image de fond, ombre, bordure. @param {Element} x */
+  const sePeint = (x) => {
+    const cs = getComputedStyle(x);
+    if (!transparent(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none') return true;
+    return ['top', 'right', 'bottom', 'left'].some(
+      (c) => !/^(none|hidden)$/.test(cs.getPropertyValue(`border-${c}-style`)) && parseFloat(cs.getPropertyValue(`border-${c}-width`)) > 0 && !transparent(cs.getPropertyValue(`border-${c}-color`)),
+    );
+  };
+  const PEINTES = /^(input|select|textarea|img|svg|canvas|video|picture|iframe|object|embed)$/i;
+  /** Opacité de x jusqu'à la racine d'une pièce, comprise. @param {Element} x @param {Element} racine */
+  const opaciteDans = (x, racine) => {
+    let o = 1;
+    for (let y = /** @type {Element | null} */ (x); y; y = y.parentElement) {
+      o *= Number(getComputedStyle(y).opacity);
+      if (y === racine) break;
+    }
+    return o;
+  };
+  /**
+   * La pièce ou un de ses descendants peint quelque chose : un contrôle, une image, une surface, un texte, un glyphe.
+   * L'opacité compte jusqu'à la pièce seulement : un ancêtre transparent dit une pièce non affichée, pas vide.
+   * @param {Element} el
+   */
+  const peint = (el) => {
+    for (const x of [el, ...el.querySelectorAll('*')]) {
+      if (!x.getClientRects().length || getComputedStyle(x).visibility === 'hidden' || opaciteDans(x, el) === 0) continue;
+      if (PEINTES.test(x.tagName) || sePeint(x)) return true;
+      for (const p of ['::before', '::after']) {
+        const c = getComputedStyle(x, p).content;
+        if (c && c !== 'none' && c !== 'normal' && c !== '""') return true;
+      }
+      for (const n of x.childNodes) if (n.nodeType === 3 && (n.textContent ?? '').trim() && !transparent(getComputedStyle(x).color)) return true;
+    }
+    return false;
+  };
+  /** L'élément ou un de ses ancêtres est fixe ou collant. @param {Element} el */
+  const fixe = (el) => {
+    for (let x = /** @type {Element | null} */ (el); x && x !== body; x = x.parentElement) if (/^(fixed|sticky)$/.test(getComputedStyle(x).position)) return true;
+    return false;
+  };
+  for (const { index, el, cible, cibles: pieceEtLibelles } of aRegarder) {
+    // Sans boîte au moment de regarder (un panneau que la touche Tab avait ouvert, refermé depuis), ou sous un ancêtre
+    // transparent (une infobulle fermée) : une vraie pièce, dans un état où elle ne se voit pas.
+    const r0 = cible.getBoundingClientRect();
+    if (!cible.getClientRects().length || r0.width === 0 || r0.height === 0 || opacite(cible) === 0 && cible.parentElement && opacite(cible.parentElement) === 0) {
+      out[index].affichage = { etat: 'non-affichee', motif: 'non affichée dans cet état', points: 0 };
+      continue;
+    }
+    // Le dessin de la pièce : elle, ses libellés, et son parent quand il ne contient qu'elle (un interrupteur dont la
+    // vraie case est invisible, posée sur sa piste).
+    const parent = el.parentElement;
+    const cs = parent && parent !== body && compte.get(parent) === 1 && !pieceEtLibelles.includes(parent) ? [...pieceEtLibelles, parent] : pieceEtLibelles;
+    if (!cs.some(peint)) {
+      out[index].affichage = { etat: 'ecartee', motif: 'ne peint rien' };
+      continue;
+    }
+    if (getComputedStyle(el).pointerEvents === 'none') {
+      out[index].affichage = { etat: 'a-confirmer', motif: 'ne reçoit pas le pointeur' };
+      continue;
+    }
+    cible.scrollIntoView({ block: 'center', inline: 'center' });
+    // Une pièce coupée sur plusieurs lignes (un lien dans une phrase) : le centre de chaque ligne, pas sa boîte entière,
+    // qui couvrirait les mots voisins.
+    const lignesDeBoite = [...cible.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    const b = cible.getBoundingClientRect();
+    const xy =
+      lignesDeBoite.length > 1
+        ? lignesDeBoite.map((r) => [r.left + r.width / 2, r.top + r.height / 2])
+        : [
+            [0.5, 0.5],
+            [0.25, 0.25],
+            [0.75, 0.25],
+            [0.25, 0.75],
+            [0.75, 0.75],
+          ].map(([fx, fy]) => [b.left + b.width * fx, b.top + b.height * fy]);
+    const points = xy.map(([x, y]) => document.elementsFromPoint(x, y)[0] ?? null);
+    const vus = points.filter((t) => t && cs.some((c) => c === t || c.contains(t))).length;
+    const couverte = points.some((t) => t && !cs.some((c) => c === t || c.contains(t) || t.contains(c)) && fixe(t));
+    out[index].affichage =
+      vus * 5 >= points.length * 3
+        ? { etat: 'vue' }
+        : couverte
+          ? { etat: 'a-confirmer', motif: 'couverte' }
+          : vus > 0
+            ? { etat: 'a-confirmer', motif: 'en partie visible' }
+            : { etat: 'non-affichee', motif: 'non affichée dans cet état' };
+    out[index].affichage.points = vus;
+  }
+  window.scrollTo(0, 0);
   return out;
 }
 
