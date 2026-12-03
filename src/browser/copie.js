@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { dirname, join } from 'node:path';
 import { resolveAddresses } from '../lib/addresses.js';
 import { lancerChromium } from './lancement.js';
-import { DEFAULT_WAIT_MS, gotoAndSettle } from './navigate.js';
+import { DEFAULT_WAIT_MS, SUR_COPIE, gotoAndSettle } from './navigate.js';
 
 /** Dossier des copies d'une partie, à côté de son projet.json : une copie par site. */
 export const COPIE_DES_PAGES = 'copie-des-pages';
@@ -97,6 +97,7 @@ export async function nouveauContexte(browser, options, dossier, adresses) {
     if (!u.startsWith('data:') && !liste.includes(u)) liste.push(u);
   });
   REFUSEES.set(context, liste);
+  SUR_COPIE.add(context);
   return context;
 }
 
@@ -108,8 +109,16 @@ export const refusees = (context) => [...(REFUSEES.get(context) ?? [])];
  * @param {import('playwright-core').BrowserContext} context @param {(m: string) => void} log
  */
 export function direRefusees(context, log) {
-  const r = refusees(context);
-  if (r.length) log(`copie des pages : ${r.length} demande(s) absente(s) de la copie, refusée(s) (${r.slice(0, 3).join(', ')}${r.length > 3 ? ', …' : ''})`);
+  // Par adresse sans paramètres : un mouchard fabrique ses paramètres à chaque chargement, la ligne doit rester la même.
+  const r = [
+    ...new Set(
+      refusees(context).map((u) => {
+        const x = new URL(u);
+        return `${x.origin}${x.pathname}`;
+      }),
+    ),
+  ].sort();
+  if (r.length) log(`copie des pages : ${r.length} adresse(s) absente(s) de la copie, refusée(s) (${r.slice(0, 3).join(', ')}${r.length > 3 ? ', …' : ''})`);
 }
 
 /** Défile jusqu'en bas, par fenêtres, pour que les images chargées au défilement entrent dans la copie. @param {import('playwright-core').Page} page */

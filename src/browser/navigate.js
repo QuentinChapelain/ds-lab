@@ -7,6 +7,31 @@
 export const DEFAULT_WAIT_MS = 2000;
 export const NETWORK_IDLE_TIMEOUT_MS = 10000;
 
+/** Contextes lus dans une copie des pages (D109), posés par `nouveauContexte` (src/browser/copie.js). */
+export const SUR_COPIE = new WeakSet();
+
+/**
+ * Sur une copie des pages, chaque animation CSS ou Web arrêtée à un point fixe une fois la page posée : finie, à sa fin ;
+ * sans fin, à son début. Sinon une animation sans fin (un halo qui pulse) est lue à une phase différente à chaque mesure.
+ * @param {import('playwright-core').Page} page
+ */
+async function arreterAnimations(page) {
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) {
+      try {
+        const fin = a.effect?.getComputedTiming().endTime;
+        if (typeof fin === 'number' && Number.isFinite(fin)) a.finish();
+        else {
+          a.pause();
+          a.currentTime = 0;
+        }
+      } catch {
+        // une animation qui refuse d'être arrêtée reste comme elle est
+      }
+    }
+  });
+}
+
 /**
  * @param {import('playwright-core').Page} page
  * @param {string} url
@@ -26,6 +51,7 @@ export async function gotoAndSettle(
     networkIdle = false;
   }
   if (waitMs > 0) await page.waitForTimeout(waitMs);
+  if (SUR_COPIE.has(page.context())) await arreterAnimations(page);
   return { status: response?.status() ?? null, networkIdle, finalUrl: page.url() };
 }
 

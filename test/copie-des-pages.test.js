@@ -4,6 +4,8 @@
  * code, sur fixtures/copie/ (une page qui tire au hasard, lit l'heure, attend 200 ms et pose un cookie) :
  *   FG1 figer, puis lire la copie le site éteint : deux lectures, la même page (le hasard, le libellé du bouton), et
  *       l'image dont l'adresse est tirée au hasard arrive ; deux relevés des composants sur la copie, les mêmes lignes ;
+ *       une animation sans fin est lue à son début (ajouté après la preuve sur un site réel, où un halo qui pulse
+ *       changeait l'audit d'une mesure à l'autre) ;
  *   FG2 l'horloge part de la date de la copie et avance : le jour est celui de copie.json, le minuteur de 200 ms tombe ;
  *   FG3 ce que la copie n'a pas : une page absente arrête la commande (sortie 2, une ligne qui dit figer) ; une image
  *       demandée à une autre largeur de fenêtre est refusée et comptée ; une lecture directe (le HTML brut, une feuille)
@@ -81,6 +83,7 @@ async function lire(viewport = { width: 1366, height: 900 }) {
       jour: document.getElementById('jour')?.textContent ?? '',
       apres: document.getElementById('apres')?.textContent ?? '',
       tiree: /** @type {HTMLImageElement} */ (document.getElementById('tiree')).naturalWidth,
+      halo: getComputedStyle(/** @type {Element} */ (document.getElementById('halo'))).backgroundColor,
     }));
     return { ...lu, refusees: refusees(context) };
   } finally {
@@ -94,6 +97,9 @@ test('FG1 figer, puis lire la copie le site éteint : la même page deux fois, l
   const b = await lire();
   assert.match(a.hasard, /^hasard 0\.\d+$/);
   assert.deepEqual([b.hasard, b.bouton], [a.hasard, a.bouton]);
+  // Une animation sans fin est arrêtée à son début : la même couleur à chaque lecture.
+  // (Chromium écrit le transparent du départ « rgba(0, 0, 0, 0) ».)
+  assert.deepEqual([a.halo, b.halo], ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   assert.equal(a.tiree, 16, 'l’image dont l’adresse est tirée au hasard vient de la copie');
   assert.deepEqual(a.refusees, []);
   const sorties = await mkdtemp(join(tmpdir(), 'ds-lab-copie-releve-'));
