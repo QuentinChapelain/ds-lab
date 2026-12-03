@@ -22,7 +22,7 @@ Le dossier d'où l'on ouvre chaque discussion de ds-lab. Chaque discussion a sa 
 - Cette discussion n'a pas de partie : le dire, rien à effacer.
 - « garde cette partie » : `node "$DS_LAB/src/cli/partie.js" --garder`. Sinon, une partie dont rien n'a changé depuis 7 jours s'efface seule, et celle d'une discussion supprimée aussi.
 - « on repart de zéro » : la même règle, puis comme au premier message (« Avant le projet » de la conduite).
-- Fermer la discussion arrête son parcours servi ; la partie reste.
+- Dans l'app de bureau, une discussion s'archive ou se supprime. Archiver la discussion arrête son parcours servi ; la partie reste. Supprimer la discussion efface sa partie, sauf si elle est gardée. Passer à une autre discussion ne change rien : le parcours s'éteint seul après 15 min sans écran ouvert.
 
 Ne rien dire des commandes ni de ce qu'elles ont effacé, sauf la phrase qui nomme la partie effacée.
 

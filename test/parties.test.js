@@ -14,7 +14,7 @@
  *   PA4 deux discussions l'une après l'autre sur le même site : chacune sa partie, aucune ne reprend l'autre ; revenir
  *       dans la première retrouve sa partie et dit que son parcours n'est plus servi ; un projet écrit à la racine du
  *       dossier des parties est refusé, sans rien laisser tourner
- *   PA5 fermer la discussion arrête le parcours servi de sa partie, et seulement le sien
+ *   PA5 la fin d'une discussion (archivée ou supprimée) arrête le parcours servi de sa partie, et seulement le sien
  *   PA6 « on supprime » arrête et efface la partie de la discussion, et rien d'autre
  *   PA7 « garde cette partie » et le ménage des 7 jours : seules les parties non gardées, sans activité depuis 7 jours,
  *       sont effacées ; un dossier sans la marque d'une partie n'est jamais touché
@@ -25,7 +25,9 @@
  *   PA10 le refus du dossier de jeu et l'avertissement des sources renvoient au dossier des parties, sans commande
  *   PA11 au lancement, partie dit le site et la marque : aucune vérification faite à la main
  *   PA12 une discussion supprimée efface sa partie, à sa fin si l'app l'a déjà dit, sinon au début de la suivante ;
- *        gardée ou seulement fermée, la partie reste
+ *        gardée ou archivée, la partie reste
+ *   PA17 l'app de bureau archive ou supprime une discussion : aucun texte ne dit « fermer », et l'humain comme l'IA
+ *        lisent ce qui est vrai (archiver, supprimer, passer à une autre discussion)
  *   PA13 un parcours servi s'éteint seul sans signe de vie ; chaque écran en donne un par minute, sans script
  *   PA14 la liste des parties et de ce qui tourne ; seuls les orphelins s'arrêtent
  *   PA15 le vieux code se dit : une bande à l'écran, une ligne dans les faits
@@ -249,7 +251,7 @@ test('PA4 deux discussions sur le même site : chacune sa partie ; revenir retro
   assert.ok(!existsSync(join(m, 'parcours.html')));
 });
 
-test('PA5 fermer la discussion arrête le parcours servi de sa partie, et seulement le sien', async () => {
+test('PA5 la fin d’une discussion, archivée ou supprimée, arrête le parcours servi de sa partie, et seulement le sien', async () => {
   const m = racine();
   const a = ouvrirPartie(m, 'A', { maintenant: LE_3 }).dossier;
   const b = ouvrirPartie(m, 'B', { maintenant: LE_3 }).dossier;
@@ -422,7 +424,7 @@ test('PA11 au lancement, partie dit le site et la marque : aucune vérification 
   assert.match(readFileSync(join(ROOT, 'skill/ds-lab/conduire.md'), 'utf8'), /Aucune vérification faite à la main/);
 });
 
-test('PA12 une discussion supprimée efface sa partie ; gardée ou seulement fermée, la partie reste', async () => {
+test('PA12 une discussion supprimée efface sa partie ; gardée ou archivée, la partie reste', async () => {
   const m = racine();
   const fils = join(vide(), 'projects');
   mkdirSync(fils);
@@ -438,7 +440,7 @@ test('PA12 une discussion supprimée efface sa partie ; gardée ou seulement fer
   };
   const supprimee = poser('supprimee');
   const gardee = poser('gardee');
-  const fermee = poser('fermee');
+  const archivee = poser('archivee');
   const autre = poser('autre');
   const tard = poser('tard');
   garderPartie(gardee);
@@ -454,8 +456,8 @@ test('PA12 une discussion supprimée efface sa partie ; gardée ou seulement fer
   supprimer('tard');
   assert.equal((await crochet(m, 'SessionStart', { session_id: 'nouvelle', source: 'startup' })).status, 0);
   assert.ok(!existsSync(tard));
-  // Gardée, seulement fermée, ou libérée pour une autre raison : elle reste.
-  for (const d of [gardee, fermee, autre]) assert.ok(existsSync(d), d);
+  // Gardée, archivée, ou libérée pour une autre raison : elle reste.
+  for (const d of [gardee, archivee, autre]) assert.ok(existsSync(d), d);
 });
 
 test('PA13 un parcours servi s’éteint seul sans signe de vie ; chaque écran en donne un par minute, sans script', async () => {
@@ -551,4 +553,20 @@ test('PA16 le site fictif se lance à la demande et s’éteint seul', async () 
   await assert.rejects(fetch(adresse, { signal: AbortSignal.timeout(1000) }));
   // Chaque commande qui lit un site l'appelle d'abord.
   for (const f of ['src/cli/audit.js', 'src/cli/composants.js', 'src/cli/reduce.js', 'src/cli/verify.js', 'src/cli/parcours.js']) assert.match(readFileSync(join(ROOT, f), 'utf8'), /assurerSiteDemo\(/, f);
+});
+
+test('PA17 l’app de bureau archive ou supprime une discussion : aucun texte ne dit « fermer »', () => {
+  const lire = (/** @type {string} */ f) => readFileSync(join(ROOT, f), 'utf8');
+  const d108 = lire('docs/decisions.md').split('### D108')[1] ?? '';
+  const textes = /** @type {[string, string][]} */ ([
+    ...['README.md', 'fixtures/parties/CLAUDE.md', 'skill/ds-lab/conduire.md', 'docs/parcours.md', 'src/parcours/parties.js', 'src/cli/partie.js'].map((f) => [f, lire(f)]),
+    ['D108', d108],
+  ]);
+  for (const [f, t] of textes) assert.doesNotMatch(t, /ferm\w*\s+(?:la\s+|une\s+|cette\s+)?discussion|discussions?\s+(?:seulement\s+)?fermées?|la fermeture/i, f);
+  // Ce qui est vrai, dit là où l'humain et l'IA le lisent : archiver, supprimer, passer à une autre discussion.
+  for (const [f, t] of textes.filter(([f]) => ['README.md', 'fixtures/parties/CLAUDE.md', 'D108'].includes(f))) {
+    assert.match(t, /[Aa]rchiver la discussion arrête son parcours/, f);
+    assert.match(t, /[Ss]upprimer la discussion efface sa partie, sauf/, f);
+    assert.match(t, /[Pp]asser à une autre discussion ne change rien/, f);
+  }
 });

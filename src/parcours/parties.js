@@ -13,7 +13,7 @@
  * Le titre d'une discussion nomme sa partie (« démo · 03/12 n°01 ») ; le crochet de chaque message le pose. Une
  * discussion supprimée dans l'app de bureau (son fil remplacé par `<id>.desktop-released.json`, raison « delete »)
  * efface sa partie, sauf gardée : à sa fin si l'app l'a déjà écrit, sinon au début de la discussion suivante. Une
- * discussion seulement fermée garde la sienne. Le parcours servi note la version du clone à son lancement : quand le
+ * discussion archivée garde la sienne ; son parcours s'arrête par le crochet de fin. Le parcours servi note la version du clone à son lancement : quand le
  * clone a avancé, une bande le dit à l'écran et une ligne dans les faits.
  */
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
