@@ -4,7 +4,9 @@
  * version, apparence, accessibilité de base, gabarit.
  *   origine : le framework de la signature trouvée ; sinon la pièce a une classe : l'équipe, nommée par sa première classe ;
  *             sinon le navigateur sans habillage, nommé par sa balise. Lue dans le code, pas dans le rendu ;
- *   version : type, origine, nom, écrits « <type> / <origine> / <nom> » : le nom stable du fichier de décisions ;
+ *   écriture : type, origine, nom, écrits « <type> / <origine> / <nom> » : comment la pièce est écrite dans le code (le
+ *             nom de version d'avant D111) ; le fichier de classement désigne une pièce par elle ;
+ *   version : ce qu'on voit, les mesures, le fond et le texte (D111, src/composants/versions.js), posée par le constat ;
  *   apparence : un jeu de mesures distinct dans une version ;
  *   accessibilité de base : un nom calculé, atteint au clavier, une zone de clic d'au moins 24 px de côté ;
  *   gabarit : avec au moins deux pages vues, un élément présent sur chaque page, une fois, avec la même identité.
@@ -44,7 +46,8 @@ const ZONE_MIN = 24;
  * @property {number} page
  * @property {string} type
  * @property {Origine} origine
- * @property {string} version      « <type> / <origine> / <nom> »
+ * @property {string} ecriture     « <type> / <origine> / <nom> » : comment elle est écrite dans le code
+ * @property {string} version      la clé de sa version (D111), « <type> / <8 chiffres hex> » ; vide avant le constat
  * @property {string} apparence    clé des mesures
  * @property {import('../browser/composants.js').Mesures} mesures
  * @property {boolean} interactif
@@ -132,7 +135,8 @@ export function occurrence(l) {
     page: l.page,
     type,
     origine,
-    version: nomDeVersion(type, origine),
+    ecriture: nomDeVersion(type, origine),
+    version: '',
     apparence: apparenceDe(l.mesures),
     mesures: l.mesures,
     interactif,
@@ -163,5 +167,9 @@ export function gabarit(items, pages, identite) {
   return out;
 }
 
-/** Identité d'un élément pour le gabarit : version, apparence, nom calculé, chemin. @param {Occurrence} o */
-export const identiteElement = (o) => JSON.stringify([o.version, o.apparence, o.nom, o.ligne.chemin]);
+/**
+ * Identité d'un élément pour le gabarit : écriture, apparence, nom calculé, chemin. Ni le fond ni le texte : le lien de
+ * la page courante, d'une autre couleur sur chaque page, reste le même élément.
+ * @param {Occurrence} o
+ */
+export const identiteElement = (o) => JSON.stringify([o.ecriture, o.apparence, o.nom, o.ligne.chemin]);

@@ -11,7 +11,8 @@
  *   F3 éléments à remplacer et « À faire » d'un type, dans les quatre cas, singulier compris ; un nom court ambigu porte son
  *      origine ;
  *   F4 défauts d'une version, dans l'ordre nom, clavier, zone de clic, avec « k sur x : » si tous ne sont pas touchés ;
- *   F5 différences : les familles égales entre versions sont omises ; deux apparences s'écrivent « 36 ou 28 px » ; une
+ *   F5 différences : les familles égales entre versions sont omises ; deux apparences (depuis D111, d'un lien nu sur une ou
+ *      deux lignes) s'écrivent « 36 ou 28 px » ; une
  *      valeur nulle prend son mot (« sans bordure », « arrondi 0 ») ; rien pour un type à une version ;
  *   F6 ordre guidé : doublons à choisir par éléments à remplacer puis par nom, puis les choisis ; types à une version, à
  *      confirmer d'abord, par nombre puis par nom ;
@@ -30,14 +31,23 @@ import { ordreGuide } from '../src/composants/guidage.js';
 /** @param {Partial<Record<string, any>>} [m] */
 const mesures = (m = {}) => ({ hauteur: 36, rayons: [4, 4, 4, 4], bordures: [0, 0, 0, 0], marges: [0, 16, 0, 16], taille: 14, graisse: 500, ...m });
 
+/**
+ * Depuis D111, une version est ce qu'on voit : chaque classe a ici sa couleur de texte, comme sur un site où deux classes
+ * se voient différentes, pour que les versions restent celles des attendus. Des mesures données gardent la leur.
+ */
+const TEINTES = /** @type {Record<string, string>} */ ({ a: '#111111', b: '#cc0000', x: '#0055aa', y: '#22aa44', '': '#555555' });
+
 /** @param {any[][]} parPage */
 function releve(parPage) {
   const lignes = parPage.flatMap((ls, page) =>
-    ls.map((o, index) => ({
-      sorte: 'role', role: 'button', nom: 'Ok', texte: true, clavier: true, zone: [40, 40], piece: null, balise: 'button', classes: ['a'],
-      mesures: mesures(), chemin: `main:1>button:${index + 1}`, selecteur: 'button', endroit: 'contenu', extrait: '<button>Ok</button>',
-      ...o, page, index, id: idDe(page, index),
-    })),
+    ls.map((o, index) => {
+      const l = {
+        sorte: 'role', role: 'button', nom: 'Ok', texte: true, clavier: true, zone: [40, 40], piece: null, balise: 'button', classes: ['a'],
+        mesures: mesures(), chemin: `main:1>button:${index + 1}`, selecteur: 'button', endroit: 'contenu', extrait: '<button>Ok</button>',
+        ...o, page, index, id: idDe(page, index),
+      };
+      return { ...l, mesures: { texte: TEINTES[l.classes[0] ?? ''] ?? '#111111', ...l.mesures } };
+    }),
   );
   return {
     outil: { nom: 'ds-lab', version: '0' }, date: '2026-11-18 21:30', site: 'http://exemple.test', fenetre: { width: 1366, height: 900 }, frameworks: [],
@@ -88,10 +98,16 @@ test('F5 différences entre les versions d’un type', () => {
     { classes: ['b'], mesures: mesures({ bordures: [1, 1, 1, 1], rayons: [0, 0, 0, 0], marges: [0, 0, 0, 0] }) },
     { role: 'tab' },
   ]]));
+  // D111 : deux jeux de mesures font deux versions ; « 36 ou 28 px » ne se dit plus que d'un lien nu, sur une ou deux
+  // lignes, qui est une version de deux apparences.
   assert.deepEqual(type(c, 'bouton avec texte').versions.map((/** @type {any} */ v) => v.differences), [
-    'hauteur 36 ou 28 px · sans bordure · arrondi 4 px · marge intérieure 0 16 ou 0 12 px',
+    'hauteur 36 px · sans bordure · arrondi 4 px · marge intérieure 0 16 px',
+    'hauteur 28 px · sans bordure · arrondi 4 px · marge intérieure 0 12 px',
     'hauteur 36 px · bordure 1 px · arrondi 0 · sans marge intérieure',
   ]);
+  const nu = { role: 'link', structure: { texte: true, icone: false, menu: false, dansLeTexte: false, carte: false, surface: false } };
+  const liens = construireConstat(releve([[nu, { ...nu, mesures: mesures({ hauteur: 28 }) }, { ...nu, classes: ['b'], mesures: mesures({ bordures: [1, 1, 1, 1] }) }]]));
+  assert.equal(type(liens, 'lien').versions[0].differences, 'hauteur 36 ou 28 px · sans bordure');
   assert.equal(type(c, 'onglet').versions[0].differences, '');
 });
 
@@ -121,7 +137,8 @@ test('F7 données des graphiques', () => {
   assert.deepEqual(
     c.graphiques.types.map((t) => [t.nom, t.fois, t.longueur, t.segments.map((s) => [s.cle, s.nomCode, s.fois])]),
     [
-      ['bouton avec texte', 4, 100, [['framework', 'x-btn', 2], ['equipe', 'b', 1], ['nu', 'button', 1]]],
+      // À égalité d'emplois, les versions vont dans l'ordre de leur nom (D111) : « texte gris » avant « texte rouge ».
+      ['bouton avec texte', 4, 100, [['framework', 'x-btn', 2], ['nu', 'button', 1], ['equipe', 'b', 1]]],
       ['carte', 2, 50, [['equipe', 'pave', 2]]],
       ['lien', 1, 25, [['framework', 'y-lien', 1]]],
       ['onglet', 1, 25, [['equipe', 't', 1]]],

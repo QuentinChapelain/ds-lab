@@ -13,6 +13,7 @@
  * Rien n'est écrit dans le site : les marques posées le sont dans le navigateur de l'outil.
  */
 import { PNG } from 'pngjs';
+import { normalizeColor } from '../lib/color.js';
 
 /** Rôles calculés relevés (noms de l'arbre d'accessibilité de Chromium). */
 const ROLES = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'listbox', 'checkbox', 'radio', 'switch', 'tab', 'menu', 'menubar', 'dialog', 'alertdialog'];
@@ -21,8 +22,10 @@ const ROLES = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'listbox', 
  * @typedef {{ selecteur: string, nom: string, type?: string, boite?: string, framework: string }} Piece
  *   une signature d'une table, avec le nom de son framework ; boite : l'élément intérieur qui porte le cadre visible de la
  *   pièce, mesuré à sa place (D47)
- * @typedef {{ hauteur: number, rayons: number[], bordures: number[], marges: number[], taille: number, graisse: number }} Mesures
- *   marges : marge intérieure, haut, droite, bas, gauche ; rayons : haut-gauche, haut-droite, bas-droite, bas-gauche
+ * @typedef {{ hauteur: number, rayons: number[], bordures: number[], marges: number[], taille: number, graisse: number, fond?: string, texte?: string }} Mesures
+ *   marges : marge intérieure, haut, droite, bas, gauche ; rayons : haut-gauche, haut-droite, bas-droite, bas-gauche ;
+ *   fond : la couleur de fond, normalisée (`#rrggbb`, ou `#rrggbbaa` semi-transparente), « aucun » ou « image » ;
+ *   texte : la couleur du premier texte visible, normalisée, ou « aucun » (D111). Absents d'un relevé d'avant
  * @typedef {object} Releve
  * @property {'role' | 'type' | 'bloc'} sorte    élément d'un rôle relevé, pièce sans rôle d'une signature, ou bloc
  * @property {number} index                    rang dans le relevé de la page, et dans window.__dsCibles
@@ -94,6 +97,19 @@ function releverDansLaPage({ pieces, roles }) {
     const s = String(/** @type {any} */ (el).innerText ?? '').replace(/[-\s]/gu, '').replace(/[\u{f0000}-\u{10ffff}]/gu, '');
     return s !== '';
   };
+  /**
+   * La couleur du texte qu'on lit (D111) : celle du parent du premier nœud de texte visible de l'élément, même dans un
+   * span coloré à part ; sans texte visible (une icône seule, un champ), celle de l'élément.
+   * @param {Element} el
+   */
+  const couleurDuTexte = (el) => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const p = n.parentElement;
+      if ((n.textContent ?? '').trim() && p && p.getClientRects().length && getComputedStyle(p).visibility !== 'hidden') return getComputedStyle(p).color;
+    }
+    return getComputedStyle(el).color;
+  };
   /** @param {Element} el @returns {import('./composants.js').Mesures} */
   const mesures = (el) => {
     const cs = getComputedStyle(el);
@@ -108,6 +124,10 @@ function releverDansLaPage({ pieces, roles }) {
       marges: cotes.map((c) => px(cs.getPropertyValue(`padding-${c}`))),
       taille: px(cs.fontSize),
       graisse: Number(cs.fontWeight) || 400,
+      // Le fond de l'élément lui-même, jamais celui de la page derrière : une image ou un dégradé se dit « image ».
+      // Les deux couleurs sont normalisées hors de la page (`couleursNormalisees`).
+      fond: cs.backgroundImage !== 'none' ? 'image' : cs.backgroundColor,
+      texte: couleurDuTexte(el),
     };
   };
   /** Fond, bordure, ombre ou rayon non nuls. @param {Element} el */
@@ -596,7 +616,19 @@ async function suiteTab(page, max) {
 export async function releverPieces(page, { pieces = [] } = {}) {
   const focalisables = await poserArbre(page);
   await suiteTab(page, focalisables + 1);
-  return page.evaluate(releverDansLaPage, { pieces, roles: ROLES });
+  return couleursNormalisees(await page.evaluate(releverDansLaPage, { pieces, roles: ROLES }));
+}
+
+/** Une couleur calculée, normalisée (D111) : transparente, « aucun » ; « image » reste. @param {string | undefined} v */
+const normaliser = (v) => (v === 'image' ? 'image' : (normalizeColor(v ?? '')?.hex ?? 'aucun'));
+
+/**
+ * Le fond et le texte de chaque ligne, normalisés par `normalizeColor` : la page rend `rgb(…)`, le relevé garde `#rrggbb`.
+ * @param {Releve[]} lignes
+ */
+function couleursNormalisees(lignes) {
+  for (const l of lignes) l.mesures = { ...l.mesures, fond: normaliser(l.mesures.fond), texte: normaliser(l.mesures.texte) };
+  return lignes;
 }
 
 /**

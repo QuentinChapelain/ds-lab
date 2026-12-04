@@ -16,14 +16,19 @@ import { classeDite } from '../composants/classement.js';
 /**
  * @typedef {{ valeur: string, fois: number }} Valeur
  * @typedef {{ cle: 'colors' | 'fontSizes' | 'spacing' | 'radii', titre: string, compte: number, note: string | null, valeurs: (Valeur & { hors?: boolean, gris?: boolean })[] }} Famille
- * @typedef {{ nom: string, fois: number, capture: string | null, imageTombee?: string, sansStyle: boolean, images: { capture: string, fois: number }[],
- *   imagesEnPlus: { apparences: number, fois: number }, noms: string[], nomsEnPlus: number }} Version
- *   une rangée de la ligne d'un type : images, une par apparence (son jeu de mesures), au plus IMAGES_PAR_VERSION, les
- *   plus employées d'abord ; noms, ceux de ses pièces, au plus NOMS_MONTRES, coupés à NOM_LONG caractères
+ * @typedef {{ capture: string, fois: number, noms: string[], nomsEnPlus: number }} Image
+ *   une image d'une version, une par apparence, et les noms de ses pièces (D111), comme ceux de la version
+ * @typedef {{ nom: string, vu: import('../composants/versions.js').Vu | null, ecrite: string | null, fois: number, capture: string | null,
+ *   imageTombee?: string, sansStyle: boolean, images: Image[], imagesEnPlus: { apparences: number, fois: number }, noms: string[], nomsEnPlus: number }} Version
+ *   une rangée de la ligne d'un type : son nom, ce qu'on voit (D111) ; vu, le même en parts, chaque couleur avec sa
+ *   pastille ; ecrite, comment elle est écrite dans le code, pour savoir où remplacer ; images, une par apparence (son
+ *   jeu de mesures), au plus IMAGES_PAR_VERSION, les plus employées d'abord ; noms, ceux de ses pièces, au plus
+ *   NOMS_MONTRES, coupés à NOM_LONG caractères. Un constat d'avant D111 : son nom dans le code, vu et ecrite à null
  * @typedef {{ nom: string, affiche: string, versions: Version[], fois: number, hauteurs: number[], note: string, classe: string | null }} Type
  *   classe : qui a classé le type, la règle, l'IA ou l'humain, avec le motif (D110) ; null quand aucun classement n'est lu
- * @typedef {{ valeurs: { total: number, familles: Famille[] } | null, composants: { types: Type[], aussi: string[], aClasser: string[] } }} Dette
- *   aClasser : les groupes de boutons et de liens que personne n'a regardés, par leur nom du métier
+ * @typedef {{ valeurs: { total: number, familles: Famille[] } | null, composants: { types: Type[], aussi: string[], aClasser: string[], couleursRelevees: boolean } }} Dette
+ *   aClasser : les groupes de boutons et de liens que personne n'a regardés, par leur nom du métier ; couleursRelevees :
+ *   le constat compte les versions à ce qu'on voit, fond et texte compris (D111) ; faux pour une partie mesurée avant
  */
 
 /** Accord en nombre. @param {number} n @param {string} un @param {string} plusieurs */
@@ -170,27 +175,40 @@ const nomCourt = (n) => (n === '' ? 'sans texte' : n.length > NOM_LONG ? `${n.sl
  * @returns {Version}
  */
 function versionDe(v) {
-  /** @type {{ capture: string, fois: number }[]} */
+  /** Les noms dits : au plus NOMS_MONTRES, coupés, puis le compte du reste. @param {any[] | undefined} noms */
+  const dits = (noms) => {
+    // Une pièce sans nom se dit « sans texte », même seule dans sa version : la rangée n'est jamais muette (Quentin, 04/12).
+    const l = (noms ?? []).map((/** @type {any} */ n) => String(n.nom));
+    return { noms: l.slice(0, NOMS_MONTRES).map(nomCourt), nomsEnPlus: Math.max(0, l.length - NOMS_MONTRES) };
+  };
+  /** @type {Image[]} */
   const app = (v.apparences ?? [])
     .map((/** @type {any} */ a, /** @type {number} */ i) => ({ a, i }))
     .filter((/** @type {any} */ x) => x.a.capture)
     .sort((/** @type {any} */ x, /** @type {any} */ y) => (y.a.fois ?? 0) - (x.a.fois ?? 0) || x.i - y.i)
-    .map((/** @type {any} */ x) => ({ capture: String(x.a.capture), fois: x.a.fois ?? 0 }));
-  const toutes = app.length ? app : v.capture ? [{ capture: String(v.capture), fois: v.fois }] : [];
+    .map((/** @type {any} */ x) => ({ capture: String(x.a.capture), fois: x.a.fois ?? 0, ...dits(x.a.noms) }));
+  const toutes = app.length ? app : v.capture ? [{ capture: String(v.capture), fois: v.fois, ...dits(v.noms) }] : [];
   const reste = toutes.slice(IMAGES_PAR_VERSION);
-  // Une pièce sans nom se dit « sans texte », même seule dans sa version : la rangée n'est jamais muette (Quentin, 04/12).
-  /** @type {string[]} */
-  const dits = (v.noms ?? []).map((/** @type {any} */ n) => String(n.nom));
+  /** @type {{ classes: string[], nomCode: string, origine: string, origineCle: string, fois: number }[] | undefined} */
+  const ecritures = v.ecritures;
+  // Où remplacer (D111) : ses classes et son origine ; écrite de plusieurs façons, chacune avec ses emplois.
+  const dite = (/** @type {NonNullable<typeof ecritures>[number]} */ e) => `${e.classes.join(' ') || e.nomCode} (${e.origine})`;
+  const ecrite = !ecritures?.length
+    ? null
+    : ecritures.length === 1
+      ? `Dans le code : ${dite(ecritures[0])}.`
+      : `Écrite de ${ecritures.length} façons dans le code : ${ecritures.map((e) => `${dite(e)}, ${nombre(e.fois, 'emploi', 'emplois')}`).join(' ; ')}.`;
   return {
-    nom: String(v.nomCode ?? v.nom),
+    nom: String(v.libelle ?? v.nomCode ?? v.nom),
+    vu: v.vu ?? null,
+    ecrite,
     fois: v.fois,
     capture: v.capture ?? null,
     ...(v.imageTombee ? { imageTombee: String(v.imageTombee) } : {}),
-    sansStyle: v.origineCle === 'nu',
+    sansStyle: ecritures?.length ? ecritures.every((e) => e.origineCle === 'nu') : v.origineCle === 'nu',
     images: toutes.slice(0, IMAGES_PAR_VERSION),
     imagesEnPlus: { apparences: reste.length, fois: reste.reduce((n, x) => n + x.fois, 0) },
-    noms: dits.slice(0, NOMS_MONTRES).map(nomCourt),
-    nomsEnPlus: Math.max(0, dits.length - NOMS_MONTRES),
+    ...dits(v.noms),
   };
 }
 
@@ -237,6 +255,7 @@ function composants(constat) {
   return {
     types,
     aClasser: (constat.classement?.aClasser ?? []).map((/** @type {string} */ t) => nomDuType(t)),
+    couleursRelevees: constat.couleursRelevees === true,
     aussi: [
       ...(ec ? [ec > 1 ? `${ec} pièces écartées : ce ne sont pas des composants.` : '1 pièce écartée : ce n’est pas un composant.'] : []),
       ...(na

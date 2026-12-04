@@ -17,6 +17,7 @@ import { scores } from './scores.js';
 import { TEXTES } from '../report/textes.js';
 import { defauts, differences, mention, aFaireDuType, guidageGlobal, graphiques } from './guidage.js';
 import { appliquerClassement, classementDuType, groupesAClasser } from './classement.js';
+import { ecrituresDe, lienNu, nommer, regrouper } from './versions.js';
 
 /**
  * @typedef {object} ReleveFichier
@@ -33,12 +34,20 @@ import { appliquerClassement, classementDuType, groupesAClasser } from './classe
  * @property {{ id: string, raison: string }[]} [capturesTombees]  lignes à capturer dont l'image n'a pas pu être prise (D104)
  * @property {number} [densite]  densité des captures (pixels de l'image par px CSS) ; absente : 1
  *
- * @typedef {{ fois: number, mesures: import('../browser/composants.js').Mesures, capture: string | null }} VueApparence
+ * @typedef {{ fois: number, mesures: import('../browser/composants.js').Mesures, capture: string | null, noms: { nom: string, fois: number }[] }} VueApparence
+ *   noms : les noms de ses pièces, les plus employés d'abord (D111 : sous chaque image, quand une version en a plusieurs)
  * @typedef {object} VueVersion
- * @property {string} nom          nom stable, « <type> / <origine> / <nom> »
- * @property {string} origine      étiquette d'origine : le framework, ou l'une des deux étiquettes neutres
+ * @property {string} nom          la clé stable (D111), « <type> / <8 chiffres hex> » : celle du fichier de décisions
+ * @property {string} libelle      ce qui la distingue des autres versions du type, en mots, puis un exemple entre guillemets
+ * @property {import('./versions.js').Vu} vu  le même nom, en parts : chaque trait, avec sa couleur, puis l'exemple
+ * @property {string} fond         le fond de la version : celui de ses pièces les plus nombreuses
+ * @property {string} texte        la couleur de son texte, de même
+ * @property {ReturnType<typeof ecrituresDe>} ecritures  comment elle est écrite dans le code, la plus employée d'abord
+ * @property {string} origine      étiquette d'origine de son écriture la plus employée : le framework, ou l'une des deux
+ *   étiquettes neutres
  * @property {'framework' | 'equipe' | 'nu'} origineCle  sorte d'origine, pour la couleur des graphiques (D48)
- * @property {string} nomCode      nom de la pièce dans le code : signature, première classe ou balise
+ * @property {string} nomCode      nom de la pièce dans le code, de son écriture la plus employée : signature, première
+ *   classe ou balise
  * @property {number} fois
  * @property {string[]} pages
  * @property {boolean} rattache
@@ -70,6 +79,9 @@ const actionnable = (l) => l.sorte === 'role' && (l.role === 'button' || l.role 
 /** Deux pièces pareilles à l'œil : même texte, même apparence (D110). @param {import('./pieces.js').Ligne} l */
 const vueDe = (l) => JSON.stringify([(l.nom ?? '').trim(), apparenceDe(l.mesures)]);
 
+/** Des noms comptés, les plus employés d'abord, puis dans l'ordre du relevé. @param {Map<string, { nom: string, fois: number }>} m */
+const parEmploi = (m) => [...m.values()].map((n, i) => ({ n, i })).sort((a, b) => b.n.fois - a.n.fois || a.i - b.i).map((x) => x.n);
+
 /**
  * Vue d'une version, ou d'un bloc : première occurrence, apparences dans l'ordre où elles paraissent, pages.
  * @param {{ id: string, page: number, apparence: string, mesures: import('../browser/composants.js').Mesures, ligne: import('./pieces.js').Ligne }[]} occ
@@ -82,31 +94,35 @@ function vue(occ, releve, captures, images = new Map()) {
   // ou celle d'une pièce pareille à l'œil. Une version n'est jamais sans image, sauf une image tombée (D104).
   const montree = captures.has(premiere.id) || releve.capturesTombees?.some((x) => x.id === premiere.id) ? premiere : occ.find((o) => captures.has(o.id));
   const pareille = montree ? null : (occ.filter((o) => actionnable(o.ligne)).map((o) => images.get(vueDe(o.ligne))).find(Boolean) ?? null);
-  /** @type {Map<string, VueApparence>} */
+  /** @type {Map<string, { fois: number, mesures: import('../browser/composants.js').Mesures, capture: string | null, noms: Map<string, { nom: string, fois: number }> }>} */
   const apparences = new Map();
   /** @type {Map<string, { nom: string, fois: number }>} */
   const noms = new Map();
+  /** @param {Map<string, { nom: string, fois: number }>} m @param {string} nom */
+  const compter = (m, nom) => {
+    const n = m.get(nom);
+    if (n) n.fois++;
+    else m.set(nom, { nom, fois: 1 });
+  };
   for (const o of occ) {
     // L'image d'une apparence : sa première pièce photographiée, sinon une pièce pareille à l'œil (D110).
     const image = chemin(o.id, captures) ?? (actionnable(o.ligne) ? (images.get(vueDe(o.ligne)) ?? null) : null);
-    const a = apparences.get(o.apparence);
-    if (a) {
-      a.fois++;
-      a.capture ??= image;
-    } else apparences.set(o.apparence, { fois: 1, mesures: o.mesures, capture: image });
     const nom = (o.ligne.nom ?? '').trim();
-    const n = noms.get(nom);
-    if (n) n.fois++;
-    else noms.set(nom, { nom, fois: 1 });
+    const a = apparences.get(o.apparence) ?? apparences.set(o.apparence, { fois: 0, mesures: o.mesures, capture: null, noms: new Map() }).get(o.apparence);
+    if (!a) continue;
+    a.fois++;
+    a.capture ??= image;
+    compter(a.noms, nom);
+    compter(noms, nom);
   }
   return {
     fois: occ.length,
     // Les noms de ses pièces, les plus employés d'abord, puis dans l'ordre du relevé : ce que l'écran écrit sous ses images.
-    noms: [...noms.values()].map((n, i) => ({ n, i })).sort((a, b) => b.n.fois - a.n.fois || a.i - b.i).map((x) => x.n),
+    noms: parEmploi(noms),
     pages: [...new Set(occ.map((o) => o.page))].sort((a, b) => a - b).map((p) => releve.pages[p].nom),
     capture: montree ? chemin(montree.id, captures) : pareille,
     ...imageTombee(premiere.id, releve),
-    apparences: [...apparences.values()],
+    apparences: [...apparences.values()].map((a) => ({ ...a, noms: parEmploi(a.noms) })),
     code: { classes: premiere.ligne.classes, endroit: premiere.ligne.endroit, selecteur: premiere.ligne.selecteur, extrait: premiere.ligne.extrait },
   };
 }
@@ -117,12 +133,29 @@ function vue(occ, releve, captures, images = new Map()) {
  * @returns {VueVersion[]}
  */
 function versionsDe(occ, releve, captures, images) {
-  /** @type {Map<string, import('./pieces.js').Occurrence[]>} */
-  const parVersion = new Map();
-  for (const o of occ) parVersion.set(o.version, [...(parVersion.get(o.version) ?? []), o]);
-  const vs = [...parVersion]
-    .map(([nom, os]) => ({ nom, origine: os[0].origine.libelle, origineCle: os[0].origine.cle, nomCode: os[0].origine.nom, rattache: os.some((o) => o.rattache), ...vue(os, releve, captures, images), defauts: defauts(os) }))
-    .sort((a, b) => b.fois - a.fois || a.nom.localeCompare(b.nom, 'fr'));
+  // Ce qu'on voit (D111) : la forme, le fond et le texte ; chaque occurrence reçoit la clé de sa version.
+  const groupes = regrouper(occ).map((g) => {
+    const ecritures = ecrituresDe(g.occ);
+    const [e] = ecritures;
+    const v = vue(g.occ, releve, captures, images);
+    return {
+      nom: g.cle,
+      fond: g.fond,
+      texte: g.texte,
+      ecritures,
+      origine: e.origine,
+      origineCle: e.origineCle,
+      nomCode: e.nomCode,
+      rattache: g.occ.some((o) => o.rattache),
+      ...v,
+      defauts: defauts(g.occ),
+      nu: lienNu(g.occ[0]),
+    };
+  });
+  const noms = nommer(groupes.map((g) => ({ fond: g.fond, texte: g.texte, mesures: g.apparences[0].mesures, nu: g.nu, exemple: g.noms.find((n) => n.nom)?.nom ?? '' })));
+  const vs = groupes
+    .map(({ nu, ...g }, i) => ({ ...g, ...noms[i] }))
+    .sort((a, b) => b.fois - a.fois || a.libelle.localeCompare(b.libelle, 'fr') || (a.nom < b.nom ? -1 : 1));
   const diffs = differences(vs);
   return vs.map((v, i) => ({ ...v, mention: mention(vs, i), differences: diffs[i] }));
 }
@@ -178,7 +211,7 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
       for (const l of c.lignes) {
         const origine = { cle: /** @type {const} */ ('equipe'), libelle: TEXTES.origines.equipe, nom: c.nom };
         const type = /** @type {string} */ (d.type);
-        rattaches.push({ id: l.id, page: l.page, type, origine, version: nomDeVersion(type, origine), apparence: apparenceDe(l.mesures), mesures: l.mesures, interactif: false, acces: null, rattache: true, nom: '', ligne: l, classe: { par: /** @type {const} */ ('regle') } });
+        rattaches.push({ id: l.id, page: l.page, type, origine, ecriture: nomDeVersion(type, origine), version: '', apparence: apparenceDe(l.mesures), mesures: l.mesures, interactif: false, acces: null, rattache: true, nom: '', ligne: l, classe: { par: /** @type {const} */ ('regle') } });
       }
     } else restants.push({ nom: c.nom, etat: d?.sort === 'laisser' ? TEXTES.etats.laisse : TEXTES.etats.aDecider, lignes: c.lignes });
   }
@@ -190,19 +223,27 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
   for (const o of elements) (parType.get(o.type) ?? parType.set(o.type, { comptes: [], gabarit: [] }).get(o.type))?.comptes.push(o);
   for (const o of gabaritVu) (parType.get(o.type) ?? parType.set(o.type, { comptes: [], gabarit: [] }).get(o.type))?.gabarit.push(o);
 
-  const garder = new Map(decisions.garder.map((g) => [g.type, g.version]));
+  /** @type {Map<string, VueVersion[]>} */
+  const versionsParType = new Map([...parType].map(([nom, t]) => [nom, versionsDe(t.comptes, releve, captures, images)]));
+  // La version à garder, par sa clé (D111) ; une ligne écrite avec l'ancien nom s'applique à la seule version qui
+  // contient cette écriture, sinon elle est listée.
+  /** @type {Map<string, string>} */
+  const garder = new Map();
   for (const g of decisions.garder) {
     const t = parType.get(g.type);
+    const vs = versionsParType.get(g.type) ?? [];
+    const avec = vs.filter((v) => v.nom === g.version || v.ecritures.some((e) => e.nom === g.version));
     if (!t || !t.comptes.length) sansCible.push({ ligne: 'garder', texte: `version à garder « ${g.version} » : aucun élément du type « ${g.type} » dans cet audit` });
-    else if (!t.comptes.some((o) => o.version === g.version)) sansCible.push({ ligne: 'garder', texte: `version à garder « ${g.version} » : version absente de cet audit` });
+    else if (avec.length === 1) garder.set(g.type, avec[0].nom);
+    else if (!avec.length) sansCible.push({ ligne: 'garder', texte: `version à garder « ${g.version} » : version absente de cet audit` });
+    else sansCible.push({ ligne: 'garder', texte: `version à garder « ${g.version} » : écrite avec l'ancien nom, elle est dans ${avec.length} versions ; réécris la ligne avec la clé de l'une d'elles` });
   }
 
   const types = [...parType]
     .map(([nom, t]) => {
-      const versions = versionsDe(t.comptes, releve, captures, images);
+      const versions = /** @type {VueVersion[]} */ (versionsParType.get(nom));
       const plusGrand = versions.length ? versions[0].fois : 0;
-      const g = garder.get(nom);
-      const garde = g && versions.some((v) => v.nom === g) ? g : null;
+      const garde = garder.get(nom) ?? null;
       return {
         nom,
         fois: t.comptes.length,
@@ -253,6 +294,8 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
     phraseCourte: guide.phraseCourte,
     aFaire: guide.aFaire,
     chiffres: { elements: elements.length, types: typesComptes.length, versions, frameworks: Object.fromEntries(parFramework), autrement, nonIdentifies: nonIdentifiesFois },
+    // Un relevé d'avant D111 n'a ni fond ni texte : ses versions se comptent aux mesures seules, et l'écran le dit.
+    couleursRelevees: lignes.every((l) => l.sorte === 'bloc' || !comptee(l) || l.mesures.fond !== undefined),
     scores: s,
     types: sortie,
     graphiques: graphiques(sortie, releve.frameworks),

@@ -7,8 +7,10 @@
  *      texte (textbox, searchbox), liste déroulante (combobox, listbox), case, radio, interrupteur, onglet, menu, fenêtre ;
  *      une pièce sans rôle prend le type de sa signature ;
  *   K2 origine : le framework de la signature ; sinon la première classe, « Fait maison » ; sinon la balise, « Sans style » ;
- *      nom stable « <type> / <origine> / <nom> » ;
- *   K3 deux jeux de mesures dans une version : une version, deux apparences, chacune comptée ;
+ *      écriture « <type> / <origine> / <nom> » ; depuis D111 (04/12/2026), le nom stable d'une version est sa clé, et
+ *      ses écritures sont dans son détail ;
+ *   K3 deux jeux de mesures : deux versions (D111) ; un lien nu à deux hauteurs : une version, deux apparences, chacune
+ *      comptée ;
  *   K4 gabarit : sur deux pages, un élément de même identité sur chacune est hors des chiffres, montré une fois ; sur une
  *      seule page, ou sur deux pages sur trois, il n'y a pas de gabarit ;
  *   K5 candidats : une classe répétée au moins deux fois ; une classe vue une fois n'en est pas ; un bloc contenu dans un
@@ -62,17 +64,23 @@ test('K1 type par le rôle calculé, et par la signature sans rôle', () => {
 });
 
 test('K2 origine et nom stable', () => {
+  // D111 : trois écritures de même apparence font une version ; chacune garde son origine et son nom d'avant.
   const c = construireConstat(releve([[{ piece: vf('x-btn'), classes: ['x-btn'] }, { classes: ['eq-btn', 'eq-btn--large'] }, {}]], ['Cadre']));
-  assert.deepEqual(parType(c)['bouton avec texte'].versions.map((/** @type {any} */ v) => [v.nom, v.origine, v.nomCode]), [
+  const [v, ...autres] = parType(c)['bouton avec texte'].versions;
+  assert.equal(autres.length, 0);
+  assert.match(v.nom, /^bouton avec texte \/ [0-9a-f]{8}$/);
+  assert.deepEqual(v.ecritures.map((/** @type {any} */ e) => [e.nom, e.origine, e.nomCode]), [
     ['bouton avec texte / Cadre / x-btn', 'Cadre', 'x-btn'],
     ['bouton avec texte / Fait maison / eq-btn', 'Fait maison', 'eq-btn'],
     ['bouton avec texte / Sans style / button', 'Sans style', 'button'],
   ]);
 });
 
-test('K3 deux jeux de mesures : une version, deux apparences comptées', () => {
+test('K3 deux jeux de mesures : deux versions ; un lien nu à deux hauteurs : une version, deux apparences comptées', () => {
   const c = construireConstat(releve([[{ classes: ['b'] }, { classes: ['b'], mesures: mesures(28) }, { classes: ['b'] }]]));
-  const v = parType(c)['bouton avec texte'].versions;
+  assert.deepEqual(parType(c)['bouton avec texte'].versions.map((/** @type {any} */ v) => v.fois), [2, 1]);
+  const nu = { role: 'link', classes: ['l'], structure: { texte: true, icone: false, menu: false, dansLeTexte: false, carte: false, surface: false } };
+  const v = parType(construireConstat(releve([[nu, { ...nu, mesures: mesures(28) }, nu]]))).lien.versions;
   assert.equal(v.length, 1);
   assert.deepEqual(v[0].apparences.map((/** @type {any} */ a) => [a.fois, a.mesures.hauteur]), [[2, 36], [1, 28]]);
 });
@@ -100,9 +108,13 @@ test('K5 candidats : répétés, les plus extérieurs, hors du gabarit', () => {
 });
 
 test('K6 égalité : les deux noms, sans choix ; effort = total moins le plus grand compte', () => {
-  const c = construireConstat(releve([[{ role: 'textbox', classes: ['a'] }, { role: 'textbox', classes: ['a'] }, { role: 'textbox', classes: ['b'] }, { role: 'textbox', classes: ['b'] }]]));
+  // D111 : a et b se distinguent par ce qu'on voit, la couleur de leur texte.
+  const a = { role: 'textbox', classes: ['a'], mesures: { ...mesures(), texte: '#111111' } };
+  const b = { role: 'textbox', classes: ['b'], mesures: { ...mesures(), texte: '#cc0000' } };
+  const c = construireConstat(releve([[a, a, b, b]]));
   const t = parType(c)['champ de texte'];
-  assert.deepEqual(t.sourceUnique, { x: 2, y: 4, plusRepandues: ['champ de texte / Fait maison / a', 'champ de texte / Fait maison / b'] });
+  assert.deepEqual(t.sourceUnique, { x: 2, y: 4, plusRepandues: t.versions.map((/** @type {any} */ v) => v.nom) });
+  assert.equal(t.versions.length, 2);
   assert.equal(c.scores.effort, 2);
 });
 
@@ -127,7 +139,8 @@ test('K8 fichier de décisions mal formé : la ligne est nommée', () => {
 
 test('K9 décisions : rattacher à un nouveau type, laisser, garder ; cibles absentes listées', () => {
   const bloc = (/** @type {string} */ cl, /** @type {number} */ i) => ({ sorte: 'bloc', role: undefined, classes: [cl], chemin: `main:1>div:${i}` });
-  const r = releve([[{ classes: ['a'] }, { classes: ['b'] }, { classes: ['b'] }, bloc('bandeau', 1), bloc('bandeau', 2), bloc('pave', 3), bloc('pave', 4)]]);
+  // D111 : a se distingue de b par ce qu'on voit, sa graisse ; la ligne « garder » est écrite avec l'ancien nom.
+  const r = releve([[{ classes: ['a'], mesures: { ...mesures(), graisse: 700 } }, { classes: ['b'] }, { classes: ['b'] }, bloc('bandeau', 1), bloc('bandeau', 2), bloc('pave', 3), bloc('pave', 4)]]);
   const d = validerDecisions({
     garder: [{ type: 'bouton avec texte', version: 'bouton avec texte / Fait maison / a' }, { type: 'lien', version: 'lien / Cadre / x' }],
     blocs: [{ bloc: 'bandeau', sort: 'rattacher', type: 'bandeau d’annonce' }, { bloc: 'pave', sort: 'laisser' }, { bloc: 'absent', sort: 'laisser' }],
@@ -135,9 +148,11 @@ test('K9 décisions : rattacher à un nouveau type, laisser, garder ; cibles abs
   const c = construireConstat(r, d);
   const t = parType(c);
   assert.equal(t['bandeau d’annonce'].fois, 2);
-  assert.deepEqual(t['bandeau d’annonce'].versions.map((/** @type {any} */ v) => [v.nom, v.rattache]), [['bandeau d’annonce / Fait maison / bandeau', true]]);
+  assert.deepEqual(t['bandeau d’annonce'].versions.map((/** @type {any} */ v) => [v.ecritures[0].nom, v.rattache]), [['bandeau d’annonce / Fait maison / bandeau', true]]);
+  assert.match(t['bandeau d’annonce'].versions[0].nom, /^bandeau d’annonce \/ [0-9a-f]{8}$/);
   assert.deepEqual(c.nonIdentifies.map((b) => [b.bloc, b.etat]), [['pave', 'laissé tel quel']]);
-  assert.equal(t['bouton avec texte'].garder, 'bouton avec texte / Fait maison / a');
+  const garde = t['bouton avec texte'].versions.find((/** @type {any} */ v) => v.nomCode === 'a');
+  assert.equal(t['bouton avec texte'].garder, garde.nom);
   assert.equal(c.scores.effort, 2);
   assert.deepEqual(c.scores.versionsAGarder, { x: 1, y: 2 });
   assert.deepEqual(c.decisionsSansCible.map((x) => x.ligne), ['blocs', 'garder']);
@@ -146,6 +161,8 @@ test('K9 décisions : rattacher à un nouveau type, laisser, garder ; cibles abs
 
 test('K10 phrase : sans table, accords au singulier, plusieurs frameworks', () => {
   assert.equal(construireConstat(releve([[{ classes: ['a'] }]])).phrase, '1 élément relevé, de 1 type, en 1 version. Aucun framework reconnu. 0 bloc n\'est pas identifié.');
-  const c = construireConstat(releve([[{ piece: vf('x') }, { piece: { nom: 'y', framework: 'Autre' } }, { piece: { nom: 'y', framework: 'Autre' } }, {}]], ['Cadre', 'Autre']));
+  // D111 : trois apparences, trois versions.
+  const y = { piece: { nom: 'y', framework: 'Autre' }, mesures: { ...mesures(), graisse: 700 } };
+  const c = construireConstat(releve([[{ piece: vf('x') }, y, y, { mesures: { ...mesures(), taille: 16 } }]], ['Cadre', 'Autre']));
   assert.equal(c.phrase, '4 éléments relevés, de 1 type, en 3 versions. 1 vient de Cadre, 2 de Autre, 1 est fait autrement. 0 bloc n\'est pas identifié.');
 });

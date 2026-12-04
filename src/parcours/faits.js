@@ -110,6 +110,8 @@ export function faitsDuMoment(e, { sorties, vieuxCode = null }) {
               ? `${nombre(e.dette.composants.aClasser.length, 'groupe', 'groupes')} de boutons et de liens à regarder (${e.dette.composants.aClasser.join(', ')}) ; avant la boîte, sans le dire : classer <projet> pour les voir, puis un geste par groupe, ou par pièces ; recharger l’écran, qui dit qui a classé`
               : null,
           ],
+          // Une partie mesurée avant D111 : ses versions ne voient ni le fond ni le texte ; l'écran le dit.
+          ['Couleurs', e.dette && !e.dette.composants.couleursRelevees ? 'pas relevées : partie mesurée avant que les versions se comptent à ce qu’on voit ; l’écran demande de refaire la mesure ; à la demande de l’humain, mesurer de nouveau ses pages' : null],
           ['Ensuite', boite('ce chiffre, la dette est à droite', 'Définir ma marque', '--passer dette')],
         );
         break;

@@ -121,12 +121,15 @@ test('C2 lancement A : chiffres de l’attendu', () => {
   for (const [nom, t] of Object.entries(E.A.parType)) {
     const x = type(c, nom);
     assert.deepEqual([x.fois, x.versions.length, [x.sourceUnique.x, x.sourceUnique.y]], [t.fois, t.versions, t.sourceUnique], nom);
-    if (t.egalite) assert.deepEqual(x.sourceUnique.plusRepandues, t.egalite);
+    // Les plus répandues, par leur écriture (D111 : la clé d'une version est un code).
+    if (t.egalite) assert.deepEqual(x.sourceUnique.plusRepandues.map((/** @type {string} */ k) => x.versions.find((/** @type {any} */ v) => v.nom === k).ecritures[0].nom), t.egalite);
   }
-  for (const [nom, n] of Object.entries(E.A.apparences)) assert.equal(type(c, nom.split(' / ')[0]).versions.find((/** @type {any} */ v) => v.nom === nom).apparences.length, n);
+  // Une écriture dans plusieurs versions : v-btn, de 36 et de 28 px.
+  for (const [nom, n] of Object.entries(E.A.versionsParEcriture))
+    assert.equal(type(c, nom.split(' / ')[0]).versions.filter((/** @type {any} */ v) => v.ecritures.some((/** @type {any} */ e) => e.nom === nom)).length, n);
   for (const [nom, n] of Object.entries(E.A.gabarit)) {
     const g = type(c, nom.split(' / ')[0]).gabarit;
-    assert.deepEqual([g.elements, g.versions.map((/** @type {any} */ v) => v.nom)], [n, [nom]]);
+    assert.deepEqual([g.elements, g.versions.flatMap((/** @type {any} */ v) => v.ecritures.map((/** @type {any} */ e) => e.nom))], [n, [nom]]);
   }
   assert.ok(c.types.every((/** @type {any} */ t) => t.garder === null));
   assert.deepEqual(c.nonIdentifies.map((/** @type {any} */ b) => [b.bloc, b.fois, b.etat]), [['an-carte', 3, 'pas encore décidé']]);
@@ -140,7 +143,7 @@ test('C3 lancement B : décisions relues sur le relevé de A', async () => {
   const carte = type(c, 'carte');
   assert.deepEqual([carte.fois, carte.versions.length, carte.versions.filter((/** @type {any} */ v) => v.rattache).reduce((/** @type {number} */ n, /** @type {any} */ v) => n + v.fois, 0)], [E.B.carte.fois, E.B.carte.versions, E.B.carte.rattaches]);
   assert.equal(type(c, 'bouton avec texte').garder, E.B.garder['bouton avec texte']);
-  assert.deepEqual(c.decisionsSansCible, []);
+  assert.deepEqual(c.decisionsSansCible, E.B.sansCible);
   const html = await readFile(join(B.dir, 'constat.html'), 'utf8');
   assert.match(html, /rattaché à la main/);
 });
@@ -292,7 +295,8 @@ test('C8 forme du constat, lancements A et B : valeurs de l’attendu', async ()
     assert.equal(p.info, f.info, nom);
     if (f.entete) assert.equal(p.entete, f.entete);
     for (const [t, texte] of Object.entries(f.aFaireParType)) assert.equal(type(c, t).aFaire, texte, `${nom} ${t}`);
-    const versions = new Map(c.types.flatMap((/** @type {any} */ t) => t.versions.map((/** @type {any} */ v) => [v.nom, v])));
+    // Une version, par son type et son nom affiché (D111).
+    const versions = new Map(c.types.flatMap((/** @type {any} */ t) => t.versions.map((/** @type {any} */ v) => [`${t.nom} : ${v.libelle}`, v])));
     for (const [v, d] of Object.entries(f.defauts ?? {})) assert.deepEqual(versions.get(v).defauts, d, v);
     for (const [v, m] of Object.entries(f.plusRepandue ?? {})) assert.equal(versions.get(v).mention, m, v);
     for (const [v, d] of Object.entries(f.differences ?? {})) {
@@ -302,7 +306,8 @@ test('C8 forme du constat, lancements A et B : valeurs de l’attendu', async ()
   }
   // Mesures du relevé changées par D47 (arrondi en pourcentage, cadre des champs) : celles de l'attendu.
   const releve = JSON.parse(await readFile(join(A.dir, 'releve.json'), 'utf8'));
-  const versions = new Map(A.constat.types.flatMap((/** @type {any} */ t) => t.versions.map((/** @type {any} */ v) => [v.nom, v])));
+  // Ici, une version par son écriture : chacune n'est que dans une version.
+  const versions = new Map(A.constat.types.flatMap((/** @type {any} */ t) => t.versions.flatMap((/** @type {any} */ v) => v.ecritures.map((/** @type {any} */ e) => [e.nom, v]))));
   for (const [v, { apres }] of Object.entries(F.mesures).filter(([k]) => !k.startsWith('$'))) {
     const m = /** @type {any} */ (versions.get(v)).apparences[0].mesures;
     for (const [k, x] of Object.entries(apres)) assert.deepEqual(m[k], x, `${v} ${k}`);

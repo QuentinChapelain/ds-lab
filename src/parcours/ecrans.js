@@ -155,7 +155,11 @@ button:focus-visible, input:focus-visible { outline: var(--border-width-focus) s
 /* Une rangée par version, son nom et ses emplois, ses images, puis les noms de ses pièces. */
 .rang.empile .preuve { gap: var(--gap-between-components); }
 .rangee { display: flex; flex-direction: column; gap: var(--gap-between-blocks); }
-.rangee .noms, .rangee .plus { color: var(--text-secondary); ${style('body-small')} }
+.rangee .noms, .rangee .plus, .rangee .ecrite { color: var(--text-secondary); ${style('body-small')} }
+/* La pastille d'une couleur, à côté de son nom (D111). */
+.titre-version svg { margin-right: var(--gap-within-component); vertical-align: middle; }
+/* Plusieurs images dans une rangée : les noms sous chacune. */
+.captures figure { display: flex; flex-direction: column; gap: var(--gap-within-component); margin: 0; }
 /* Les images sur le fond discret du papier, pour qu'une pièce blanche se voie. Aucun trait autour, il se lirait comme
    une bordure du composant. Toutes à la même échelle, leur taille en px CSS. Une grande pièce est réduite à
    HAUTEUR_MAX_IMAGE, et dite. Une image plus large que la colonne rétrécit encore. */
@@ -496,21 +500,35 @@ export function ligneDeComposant(t, captures, tailles = {}) {
     const [l, h] = d && d[1] > HAUTEUR_MAX_IMAGE ? [Math.round((d[0] * HAUTEUR_MAX_IMAGE) / d[1]), HAUTEUR_MAX_IMAGE] : (d ?? []);
     return `<img src="${esc(`${captures}/${src}`)}" alt="${esc(alt)}" title="${esc(titre)}"${d ? ` width="${l}" height="${h}"` : ''}>`;
   };
+  /** Des noms de pièces, en une ligne. @param {string[]} [l] @param {number} [k]  le nombre de noms en plus */
+  const nomsDits = (l = [], k = 0) => (k ? `${l.join(', ')} et ${k} ${k > 1 ? 'autres' : 'autre'}` : listeFr(l));
   const rangees = t.versions.map((v) => {
     // L'image de sa première pièce non prise (D104) : le dessin, puis les images de ses autres apparences.
     const tombee = v.imageTombee && !v.capture ? [sansImage(nom, v)] : [];
     /** @type {number[]} */
     const reduites = [];
-    const images = [...tombee, ...v.images.map((x) => img(x.capture, `${nom}, ${v.nom}`, `${v.nom}, ${fois(x.fois)}`, reduites))];
+    // Plusieurs images (un lien sur une ou deux lignes) : les noms sous chacune (D111) ; une seule : sous la rangée.
+    const parImage = v.images.length > 1;
+    const images = [
+      ...tombee,
+      ...v.images.map((x) => {
+        const i = img(x.capture, `${nom}, ${v.nom}`, `${v.nom}, ${fois(x.fois)}`, reduites);
+        return parImage && x.noms?.length ? `<figure>${i}<figcaption class="noms">${esc(nomsDits(x.noms, x.nomsEnPlus))}</figcaption></figure>` : i;
+      }),
+    ];
     const reduite = reduites.length
       ? `<p class="plus">${esc(`${reduites.length > 1 ? 'Réduites' : 'Réduite'} : ${listeFr(reduites.map(String))} px en vrai.`)}</p>`
       : '';
     const p = v.imagesEnPlus?.apparences ?? 0;
     const plus = reduite + (p ? `<p class="plus">${esc(`et ${p} ${p > 1 ? 'autres apparences' : 'autre apparence'}, ${nombre(v.imagesEnPlus.fois, 'emploi', 'emplois')}`)}</p>` : '');
-    const k = v.nomsEnPlus ?? 0;
-    const noms = v.noms?.length ? `<p class="noms">${esc(k ? `${v.noms.join(', ')} et ${k} ${k > 1 ? 'autres' : 'autre'}` : listeFr(v.noms))}</p>` : '';
-    const titre = `<p class="titre-version"><strong>${esc(v.nom)}</strong> ${esc(`${nombre(v.fois, 'emploi', 'emplois')}${v.sansStyle ? ', sans aucun style' : ''}`)}</p>`;
-    return `<div class="rangee">${titre}${images.length ? `<div class="papier papier-bloc captures">${images.join('')}</div>` : ''}${plus}${noms}</div>`;
+    const noms = v.noms?.length && !parImage ? `<p class="noms">${esc(nomsDits(v.noms, v.nomsEnPlus))}</p>` : '';
+    // Le nom, ce qu'on voit (D111) : chaque couleur avec sa pastille, puis l'exemple ; un constat d'avant, son nom.
+    const dit = v.vu
+      ? [...v.vu.parts.map((x) => `${x.couleur ? pastille(x.couleur, 12) : ''}${esc(x.texte)}`), esc(v.vu.exemple ? `« ${v.vu.exemple} »` : 'sans texte')].join(', ')
+      : esc(v.nom);
+    const titre = `<p class="titre-version"><strong>${dit}</strong> ${esc(`${nombre(v.fois, 'emploi', 'emplois')}${v.sansStyle ? ', sans aucun style' : ''}`)}</p>`;
+    const ecrite = v.ecrite ? `<p class="ecrite">${esc(v.ecrite)}</p>` : '';
+    return `<div class="rangee">${titre}${images.length ? `<div class="papier papier-bloc captures">${images.join('')}</div>` : ''}${plus}${noms}${ecrite}</div>`;
   });
   return `<section class="rang empile"><div class="cote"><span class="n">${t.versions.length}</span><h3>${esc(nom)}</h3></div><div class="texte"><p>${esc(t.note)}</p>${t.classe ? `<p class="classe">${esc(t.classe)}</p>` : ''}</div><div class="preuve">${rangees.join('')}</div></section>`;
 }
@@ -690,8 +708,12 @@ ${v.familles.map((f) => rang(f.compte, f.titre, f.note, f.valeurs.length ? (f.cl
   const attente = n
     ? `<div class="encart"><strong>${esc(`${nombre(n, 'groupe', 'groupes')} de boutons et de liens pas encore ${n > 1 ? 'classés' : 'classé'}`)}</strong><small>${esc(`${listeFr(c.aClasser)}.`)}</small></div>\n`
     : '';
+  // Une partie mesurée avant D111 : ses versions ne voient pas les couleurs ; une nouvelle mesure les relève.
+  const couleurs = c.couleursRelevees
+    ? ''
+    : `<div class="encart"><strong>Couleurs pas encore relevées</strong><small>Pour compter les versions à ce qu’on voit, fond et texte compris, demande au chat de refaire la mesure.</small></div>\n`;
   const composants = `<section class="groupe" aria-labelledby="t-composants"><div class="titre-bloc"><h2 id="t-composants">Les composants</h2><a href="${esc(d.composantsHref)}">Voir tous les composants</a></div>
-${attente}<div class="empiles">
+${attente}${couleurs}<div class="empiles">
 ${c.types.map((t) => ligneDeComposant(t, d.captures, d.tailles)).join('\n')}
 </div>
 ${c.aussi.length ? `<p class="pied">À regarder aussi : ${esc(c.aussi.join(' '))}</p>` : ''}</section>`;

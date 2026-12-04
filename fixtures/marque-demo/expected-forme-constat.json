@@ -1,5 +1,5 @@
 {
-  "$comment": "Attendus de la forme du constat des composants, écrits à la main le 18/11/2026 avant le code, sur fixtures/marque-demo/annuaire/ (lancements A et B de fixtures/marque-demo/expected-composants.json, nom du site « Annuaire des cafés »). Les nombres viennent de l'attendu (docs/attendus/forme-constat.md) ; les ordres, les textes et les différences sont calculés à la main depuis la feuille des pages (fixtures/marque-demo/annuaire/styles/annuaire.css), l'arrondi en pourcentage converti en px et le cadre des champs Vuetify mesuré sur .v-field. En cas d'écart, ne corriger ni l'outil ni ce fichier : le signaler.",
+  "$comment": "Attendus de la forme du constat des composants, écrits à la main le 18/11/2026 avant le code, sur fixtures/marque-demo/annuaire/ (lancements A et B de fixtures/marque-demo/expected-composants.json, nom du site « Annuaire des cafés »). Les nombres viennent de l'attendu (docs/attendus/forme-constat.md) ; les ordres, les textes et les différences sont calculés à la main depuis la feuille des pages (fixtures/marque-demo/annuaire/styles/annuaire.css), l'arrondi en pourcentage converti en px et le cadre des champs Vuetify mesuré sur .v-field. En cas d'écart, ne corriger ni l'outil ni ce fichier : le signaler. Repris le 04/12/2026 pour D111 (une version, c'est ce qu'on voit) : v-btn de 28 px est une version à part, le bouton avec texte a 4 versions et 4 endroits à remplacer ; la ligne « garder » de B, écrite avec l'ancien nom, n'est plus appliquée (expected-composants.json). Les versions sont désignées par « type : nom affiché » ; les mesures, par l'écriture de leur version.",
   "nom": "Annuaire des cafés",
   "A": {
     "entete": "Annuaire des cafés · 2 pages · Vuetify 4",
@@ -10,11 +10,11 @@
       "3 types à une seule version : confirmer",
       "1 bloc non identifié : le rattacher ou le laisser"
     ],
-    "effort": "7 endroits à modifier pour n'avoir qu'une version par type.",
+    "effort": "8 endroits à modifier pour n'avoir qu'une version par type.",
     "doublons": ["bouton avec texte", "champ de texte", "bouton à icône seule", "liste déroulante"],
     "uneVersion": ["carte", "onglet", "case à cocher"],
     "aFaireParType": {
-      "bouton avec texte": "Choisir la version à garder. Si c'est la plus répandue, 3 endroits seront à remplacer.",
+      "bouton avec texte": "Choisir la version à garder. Si c'est la plus répandue, 4 endroits seront à remplacer.",
       "champ de texte": "Choisir la version à garder. Si c'est la plus répandue, 2 endroits seront à remplacer.",
       "bouton à icône seule": "Choisir la version à garder. Si c'est la plus répandue, 1 endroit sera à remplacer.",
       "liste déroulante": "Choisir la version à garder. Si c'est la plus répandue, 1 endroit sera à remplacer.",
@@ -23,42 +23,44 @@
       "case à cocher": "Confirmer cette version comme version à garder."
     },
     "defauts": {
-      "bouton avec texte / Sans style / button": ["zone de clic trop petite"],
-      "bouton à icône seule / Fait maison / an-icone": ["sans nom pour les lecteurs d'écran"],
-      "liste déroulante / Fait maison / an-liste": ["1 sur 2 : hors d'atteinte au clavier"]
+      "bouton avec texte : fond gris, « Effacer »": ["zone de clic trop petite"],
+      "bouton à icône seule : fond blanc, sans texte": ["sans nom pour les lecteurs d'écran"],
+      "liste déroulante : arrondi de 2 px, « Tri »": ["1 sur 2 : hors d'atteinte au clavier"]
     },
     "plusRepandue": {
-      "bouton avec texte / Vuetify / v-btn": "la plus répandue",
-      "bouton à icône seule / Vuetify / v-btn": "la plus répandue",
-      "champ de texte / Fait maison / an-champ": "à égalité",
-      "champ de texte / Vuetify / v-text-field": "à égalité",
-      "liste déroulante / Fait maison / an-liste": "la plus répandue"
+      "bouton avec texte : 36 px de haut, « Rechercher »": "à égalité",
+      "bouton avec texte : fond blanc, « Voir plus »": "à égalité",
+      "bouton à icône seule : fond bleu, « Haut de page »": "la plus répandue",
+      "champ de texte : fond blanc, « Ville »": "à égalité",
+      "champ de texte : sans fond, « Rechercher un café »": "à égalité",
+      "liste déroulante : arrondi de 2 px, « Tri »": "la plus répandue"
     },
     "differences": {
-      "bouton avec texte / Vuetify / v-btn": "hauteur 36 ou 28 px · sans bordure · arrondi 4 px · marge intérieure 0 16 ou 0 12 px · texte 14 ou 12 px · graisse 500",
-      "bouton avec texte / Fait maison / an-btn": "hauteur 40 px · bordure 2 px · arrondi 20 px · marge intérieure 0 20 px · texte 15 px · graisse 600",
-      "bouton avec texte / Sans style / button": "hauteur 21 px · bordure 2 px · arrondi 0 · marge intérieure 1 6 px · texte 13,33 px · graisse 400",
-      "bouton à icône seule / Vuetify / v-btn": "sans bordure · arrondi 20 px · sans marge intérieure · texte 14 px · graisse 500",
-      "bouton à icône seule / Fait maison / an-icone": "bordure 1 px · arrondi 8 px · marge intérieure 8 px · texte 13,33 px · graisse 400",
-      "champ de texte / Fait maison / an-champ": "arrondi 2 px · marge intérieure 0 10 px",
-      "champ de texte / Vuetify / v-text-field": "arrondi 4 px · marge intérieure 0 12 px",
-      "liste déroulante / Fait maison / an-liste": "arrondi 2 px · marge intérieure 0 10 px",
-      "liste déroulante / Vuetify / v-select": "arrondi 4 px · marge intérieure 0 12 px"
+      "bouton avec texte : 36 px de haut, « Rechercher »": "hauteur 36 px · sans bordure · arrondi 4 px · marge intérieure 0 16 px · texte 14 px · graisse 500",
+      "bouton avec texte : 28 px de haut, « Ajouter un café »": "hauteur 28 px · sans bordure · arrondi 4 px · marge intérieure 0 12 px · texte 12 px · graisse 500",
+      "bouton avec texte : fond blanc, « Voir plus »": "hauteur 40 px · bordure 2 px · arrondi 20 px · marge intérieure 0 20 px · texte 15 px · graisse 600",
+      "bouton avec texte : fond gris, « Effacer »": "hauteur 21 px · bordure 2 px · arrondi 0 · marge intérieure 1 6 px · texte 13,33 px · graisse 400",
+      "bouton à icône seule : fond bleu, « Haut de page »": "sans bordure · arrondi 20 px · sans marge intérieure · texte 14 px · graisse 500",
+      "bouton à icône seule : fond blanc, sans texte": "bordure 1 px · arrondi 8 px · marge intérieure 8 px · texte 13,33 px · graisse 400",
+      "champ de texte : fond blanc, « Ville »": "arrondi 2 px · marge intérieure 0 10 px",
+      "champ de texte : sans fond, « Rechercher un café »": "arrondi 4 px · marge intérieure 0 12 px",
+      "liste déroulante : arrondi de 2 px, « Tri »": "arrondi 2 px · marge intérieure 0 10 px",
+      "liste déroulante : arrondi de 4 px, « Quartier »": "arrondi 4 px · marge intérieure 0 12 px"
     },
     "info": 4
   },
   "B": {
     "phraseCourte": "30 éléments, de 7 types. Pour 5 types, le site a plusieurs versions du même élément.",
-    "aFaire": { "doublons": 4, "confirmer": 2, "blocs": 0 },
+    "aFaire": { "doublons": 5, "confirmer": 2, "blocs": 0 },
     "lignesAFaire": [
-      "4 types à doublons : choisir la version à garder",
+      "5 types à doublons : choisir la version à garder",
       "2 types à une seule version : confirmer"
     ],
-    "effort": "10 endroits à modifier pour n'avoir qu'une version par type.",
-    "doublons": ["carte", "champ de texte", "bouton à icône seule", "liste déroulante", "bouton avec texte"],
+    "effort": "11 endroits à modifier pour n'avoir qu'une version par type.",
+    "doublons": ["bouton avec texte", "carte", "champ de texte", "bouton à icône seule", "liste déroulante"],
     "uneVersion": ["onglet", "case à cocher"],
     "aFaireParType": {
-      "bouton avec texte": "Version à garder : v-btn. 3 endroits à remplacer.",
+      "bouton avec texte": "Choisir la version à garder. Si c'est la plus répandue, 4 endroits seront à remplacer.",
       "champ de texte": "Choisir la version à garder. Si c'est la plus répandue, 2 endroits seront à remplacer.",
       "carte": "Choisir la version à garder. Si c'est la plus répandue, 3 endroits seront à remplacer."
     },

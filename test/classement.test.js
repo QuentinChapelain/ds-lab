@@ -48,6 +48,9 @@
  *   CL24 une version dont aucune pièce n'a de nom écrit « sans texte » sous ses images ;
  *   CL25 le motif de l'IA n'est pas réécrit, mais dit les pièces que l'humain a classées ailleurs depuis :
  *        « dont 1 corrigé par toi depuis ».
+ * Une version, c'est ce qu'on voit (D111), écrit avant le code :
+ *   CL26 une correction de l'humain écrite avant ce pas (la pièce désignée par l'ancien nom de sa version, son
+ *        écriture) s'applique encore après une nouvelle mesure, qui relève le fond et le texte.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -194,15 +197,18 @@ const rangees = (h) => h.split('<div class="rangee">').slice(1);
  * @param {(i: number) => object} [o]
  */
 const avecLiens = (o = () => ({})) => {
-  const modele = releve.lignes.find((/** @type {any} */ x) => x.sorte === 'role' && x.role === 'link' && (!x.affichage || x.affichage.etat === 'vue'));
+  // Un lien nu (sans surface à lui) : depuis D111, sa hauteur ne le distingue pas, ses apparences restent dans sa version.
+  const modele = releve.lignes.find((/** @type {any} */ x) => x.sorte === 'role' && x.role === 'link' && (!x.affichage || x.affichage.etat === 'vue') && x.structure && !x.structure.surface && !x.structure.carte && !x.structure.dansLeTexte);
   assert.ok(modele, 'un lien modèle');
-  const plus = Array.from({ length: 12 }, (_, i) => ({ ...modele, index: 900 + i, id: `p1-e${900 + i}`, classes: ['lien-essai'], piece: undefined, nom: `Groupe ${String.fromCharCode(65 + i)}`, chemin: `${modele.chemin}>x:${i + 1}`, ...o(i) }));
+  // Une couleur à eux : depuis D111, une version est ce qu'on voit, et ces liens doivent faire la leur.
+  const mesures = { ...modele.mesures, texte: '#7a1fa2' };
+  const plus = Array.from({ length: 12 }, (_, i) => ({ ...modele, index: 900 + i, id: `p1-e${900 + i}`, classes: ['lien-essai'], piece: undefined, nom: `Groupe ${String.fromCharCode(65 + i)}`, chemin: `${modele.chemin}>x:${i + 1}`, mesures, ...o(i) }));
   const c = construireConstat({ ...releve, lignes: [...releve.lignes, ...plus], captures: [...releve.captures, ...plus.map((x) => x.id)] });
   const t = c.types.find((x) => x.versions.some((v) => v.nomCode === 'lien-essai'));
   assert.ok(t, 'le type des liens ajoutés');
   const d = detteDe({ constat: c, audit: null }).composants.types.find((x) => x.nom.toLowerCase() === t.nom);
   assert.ok(d, 'sa ligne');
-  const r = rangees(ligneDeComposant(d, '/captures')).find((x) => x.includes('<strong>lien-essai</strong>'));
+  const r = rangees(ligneDeComposant(d, '/captures')).find((x) => x.includes('Dans le code : lien-essai (Fait maison).'));
   assert.ok(r, 'la rangée lien-essai');
   return /** @type {string} */ (r);
 };
@@ -212,7 +218,8 @@ test('CL15 une rangée par version : son nom, son compte, « sans aucun style »
     const r = rangees(ligneDeComposant(t, '/captures'));
     assert.equal(r.length, t.versions.length, t.affiche);
     t.versions.forEach((v, i) => {
-      const [tete, reste] = [r[i].slice(0, r[i].indexOf('</p>')), r[i].slice(r[i].indexOf('</p>'))];
+      // Le nom, sans les pastilles de ses couleurs (D111).
+      const [tete, reste] = [r[i].slice(0, r[i].indexOf('</p>')).replace(/<svg .*?<\/svg>/g, ''), r[i].slice(r[i].indexOf('</p>'))];
       assert.match(tete, new RegExp(`^<p class="titre-version"><strong>${v.nom}</strong> ${v.fois} emplois?`), `${t.affiche}, ${v.nom}`);
       assert.equal(/sans aucun style/.test(tete), v.sansStyle, `${t.affiche}, ${v.nom} : sans style`);
       // Ses images viennent après son titre, dans la rangée.
@@ -220,14 +227,14 @@ test('CL15 une rangée par version : son nom, son compte, « sans aucun style »
     });
   }
   const p = rangees(ligneDeComposant(ligneDette(constat, 'Pagination'), '/captures'));
-  assert.match(p.join(''), /<strong>a<\/strong> 3 emplois, sans aucun style/);
+  assert.match(p.join(''), /<\/strong> 3 emplois, sans aucun style<\/p>.*<p class="ecrite">Dans le code : a \(Sans style\)\.<\/p>/s);
 });
 
 test('CL16 une image par apparence, pas par texte ; au-delà de 4 apparences, le reste est compté', () => {
   const r = avecLiens();
   assert.equal(r.match(/<img /g)?.length, 1, 'douze textes, une apparence : une image');
-  // Six apparences : quatre images, puis le reste compté.
-  const six = avecLiens((i) => ({ mesures: { ...releve.lignes.find((/** @type {any} */ x) => x.role === 'link').mesures, graisse: 100 * (1 + (i % 6)) } }));
+  // Six apparences : quatre images, puis le reste compté. Depuis D111, seul un lien nu en a plusieurs : six hauteurs.
+  const six = avecLiens((i) => ({ mesures: { ...releve.lignes.find((/** @type {any} */ x) => x.role === 'link').mesures, texte: '#7a1fa2', hauteur: 20 + (i % 6) } }));
   assert.equal(six.match(/<img /g)?.length, 4);
   assert.match(six, /et 2 autres apparences, 4 emplois/);
 });
@@ -296,6 +303,21 @@ test('CL25 le motif de l’IA dit les pièces corrigées par l’humain depuis, 
     ],
   });
   assert.match(String(ligneDette(construireConstat(releve, undefined, { classement: deux }), 'FilterChip').classe), /l’actif en gras \(dont 2 corrigés par toi depuis\)\./);
+});
+
+test('CL26 une correction de l’humain écrite avant ce pas s’applique encore après une nouvelle mesure', () => {
+  // Une nouvelle mesure : le relevé porte le fond et le texte de chaque pièce (D111).
+  assert.ok(ligne('Toutes').mesures.fond && ligne('Toutes').mesures.texte, 'le relevé d’après');
+  // Le fichier, écrit avant ce pas, désigne la pièce par son écriture : l'ancien nom de sa version.
+  const entree = lireClassement(CLASSEMENT).pieces.find((p) => p.par === 'designer');
+  assert.equal(entree?.piece.version, 'bouton avec texte / Fait maison / filtre');
+  // Elle s'applique : « Toutes » est un bouton, classé par toi, dans une version nommée par sa clé.
+  const bouton = type('bouton avec texte');
+  assert.equal(bouton.classement.designer, 1);
+  const v = bouton.versions.find((/** @type {any} */ x) => x.noms.some((/** @type {any} */ n) => n.nom === 'Toutes'));
+  assert.ok(v, '« Toutes », dans une version du bouton');
+  assert.match(v.nom, /^bouton avec texte \/ [0-9a-f]{8}$/);
+  assert.ok(v.ecritures.some((/** @type {any} */ e) => e.nom === 'bouton avec texte / Fait maison / filtre'));
 });
 
 test('CL20 une même échelle : chaque image à sa taille en px CSS, jamais rétrécie à une hauteur fixe', () => {

@@ -168,7 +168,7 @@ export function guidageGlobal(types, elements, nonIdentifies) {
 
 /**
  * @typedef {{ nom: string, fois: number, plusieurs: boolean, garder: string | null, remplacer: number,
- *   versions: { nom: string, origine: string, origineCle: string, nomCode: string, fois: number }[] }} TypeGuide
+ *   versions: { nom: string, origine: string, origineCle: string, nomCode: string, fois: number, ecritures?: { origine: string, origineCle: string, fois: number }[] }[] }} TypeGuide
  */
 
 /**
@@ -201,13 +201,15 @@ export function graphiques(types, frameworks) {
   const comptes = [...doublons, ...uneVersion].filter((t) => t.fois > 0);
   /** @type {Map<string, { cle: string, libelle: string, fois: number }>} */
   const parOrigine = new Map();
+  // Une version écrite de plusieurs façons (D111) compte chaque écriture à son origine.
   for (const t of comptes)
-    for (const v of t.versions) {
-      const k = `${v.origineCle}|${v.origine}`;
-      const o = parOrigine.get(k) ?? { cle: v.origineCle, libelle: v.origine, fois: 0 };
-      o.fois += v.fois;
-      parOrigine.set(k, o);
-    }
+    for (const v of t.versions)
+      for (const e of v.ecritures ?? [v]) {
+        const k = `${e.origineCle}|${e.origine}`;
+        const o = parOrigine.get(k) ?? { cle: e.origineCle, libelle: e.origine, fois: 0 };
+        o.fois += e.fois;
+        parOrigine.set(k, o);
+      }
   const rangFramework = (/** @type {string} */ nom) => {
     const i = frameworks.findIndex((f) => f.nom === nom);
     return i < 0 ? frameworks.length : i;

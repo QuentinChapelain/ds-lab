@@ -216,7 +216,8 @@ function sommaire(c) {
 function ligneVersion(v, images, densite) {
   const infos = [
     `<span class="origine">${esc(v.origine)}</span>`,
-    `<span class="nom">${esc(v.nomCode)}</span>`,
+    // Ce qu'on voit (D111) ; un constat d'avant, son nom dans le code.
+    `<span class="nom">${esc(v.libelle ?? v.nomCode)}</span>`,
     `<span>${esc(accorde(G.type.fois, v.fois))}</span>`,
     v.mention ? `<span class="mention">${esc(v.mention)}</span>` : '',
     v.rattache ? `<span class="mention">${esc(G.type.rattache)}</span>` : '',
@@ -227,9 +228,17 @@ function ligneVersion(v, images, densite) {
 }
 
 /**
- * Un seul « Voir le code » pour toutes les versions d'un type : nom à recopier, nom dans le code, endroit, pages,
- * extrait, mesures complètes par apparence.
- * @param {{ nom: string, fois: number, pages: string[], code: VueVersion['code'], apparences: VueVersion['apparences'] }[]} vs
+ * Les écritures d'une version, pour savoir où remplacer (D111) : ses classes, son origine, et ses emplois quand elle en a
+ * plusieurs.
+ * @param {VueVersion['ecritures']} e
+ */
+const ecrituresDites = (e) =>
+  e.map((x) => `${x.classes.join(' ') || x.nomCode} (${x.origine})${e.length > 1 ? `, ${accorde(G.type.fois, x.fois)}` : ''}`).join(' ; ');
+
+/**
+ * Un seul « Voir le code » pour toutes les versions d'un type : clé à recopier, nom dans le code (ses écritures), endroit,
+ * pages, extrait, mesures complètes par apparence.
+ * @param {{ nom: string, fois: number, pages: string[], code: VueVersion['code'], apparences: VueVersion['apparences'], ecritures?: VueVersion['ecritures'] }[]} vs
  * @param {Map<string, Buffer>} images @param {number} densite
  */
 function voirLeCode(vs, images, densite) {
@@ -238,8 +247,9 @@ function voirLeCode(vs, images, densite) {
       const apparences = v.apparences
         .map((a) => `<li>${image(a.capture, images, densite, 'apparence', 'mini')}<span>${esc(accorde(G.type.fois, a.fois))} : ${esc(texteMesures(a.mesures))}</span></li>`)
         .join('');
+      const nomDansLeCode = v.ecritures ? esc(ecrituresDites(v.ecritures)) : `<code>${esc(v.code.classes.join(' ') || '(aucune classe)')}</code>`;
       return `<div class="code-version"><p class="nom-long"><code>${esc(v.nom)}</code></p><dl>
-<dt>Nom dans le code</dt><dd><code>${esc(v.code.classes.join(' ') || '(aucune classe)')}</code></dd>
+<dt>Nom dans le code</dt><dd>${nomDansLeCode}</dd>
 <dt>Où</dt><dd>${esc(v.code.endroit || 'page')} · <code>${esc(v.code.selecteur)}</code> · ${esc(v.pages.join(', '))}</dd>
 <dt>Extrait</dt><dd><pre><code>${esc(v.code.extrait)}</code></pre></dd>
 <dt>Mesures</dt><dd><ul class="apparences">${apparences}</ul></dd>
@@ -474,10 +484,11 @@ function markdownConstat(c) {
   const tableVersions = (vs) => [
     '| Capture | Origine | Nom | Fois | Mention | Défauts | Différences |',
     '|---|---|---|---|---|---|---|',
-    ...vs.map((v) => `| ${imageMd(v.capture, v.nomCode)} | ${cellule(v.origine)} | ${cellule(v.nomCode)}${v.rattache ? ` (${G.type.rattache})` : ''} | ${v.fois} | ${v.mention ?? ''} | ${cellule((v.defauts ?? []).join(' ; '))} | ${cellule(v.differences ?? '')} |`),
+    ...vs.map((v) => `| ${imageMd(v.capture, v.nomCode)} | ${cellule(v.origine)} | ${cellule(v.libelle ?? v.nomCode)}${v.rattache ? ` (${G.type.rattache})` : ''} | ${v.fois} | ${v.mention ?? ''} | ${cellule((v.defauts ?? []).join(' ; '))} | ${cellule(v.differences ?? '')} |`),
   ];
-  /** @param {{ nom: string, pages: string[], code: VueVersion['code'], apparences: VueVersion['apparences'] }[]} vs */
-  const code = (vs) => vs.map((v) => `- \`${v.nom}\` : ${v.code.endroit || 'page'}, \`${v.code.selecteur}\`, ${v.pages.join(', ')} ; \`${v.code.extrait.replace(/`/g, "'")}\` ; ${v.apparences.map((a) => `${a.fois} : ${texteMesures(a.mesures)}`).join(' ; ')}`);
+  /** @param {{ nom: string, pages: string[], code: VueVersion['code'], apparences: VueVersion['apparences'], ecritures?: VueVersion['ecritures'] }[]} vs */
+  const code = (vs) =>
+    vs.map((v) => `- \`${v.nom}\`${v.ecritures ? `, écrite ${ecrituresDites(v.ecritures)}` : ''} : ${v.code.endroit || 'page'}, \`${v.code.selecteur}\`, ${v.pages.join(', ')} ; \`${v.code.extrait.replace(/`/g, "'")}\` ; ${v.apparences.map((a) => `${a.fois} : ${texteMesures(a.mesures)}`).join(' ; ')}`);
   /** @param {TypeDuConstat} t */
   const fiche = (t) => {
     const classe = classeDu(c, t);

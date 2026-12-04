@@ -28,7 +28,8 @@
       "test/rendered-unit.test.js",
       "test/revue-apercu.test.js",
       "test/sans-marque.test.js",
-      "test/typo-planche.test.js"
+      "test/typo-planche.test.js",
+      "test/versions-vues.test.js"
     ],
     [
       "test/addresses.test.js",

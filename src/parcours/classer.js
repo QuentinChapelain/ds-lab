@@ -12,7 +12,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lireJson } from '../lib/fichiers.js';
 import { comptee, occurrence, nomDuType, typeDe } from '../composants/pieces.js';
-import { COMPOSANTS_CLASSABLES, MOTIF_MAX, TYPES_A_CLASSER, cleIdentite, entreeDe, lireClassement, validerClassement } from '../composants/classement.js';
+import { COMPOSANTS_CLASSABLES, MOTIF_MAX, TYPES_A_CLASSER, cleIdentite, entreeDe, identiteDe, lireClassement, validerClassement } from '../composants/classement.js';
 import { recalculer } from '../composants/run.js';
 import { CLASSEMENT, plusRecent } from './etat.js';
 
@@ -60,7 +60,7 @@ export function groupesDuReleve(dossier, c) {
     const type = typeDe(l);
     if (!TYPES_A_CLASSER.includes(type)) continue;
     const o = occurrence(l);
-    const identite = { version: o.version, nom: o.nom, chemin: l.chemin };
+    const identite = identiteDe(o);
     const g = groupes.get(type) ?? groupes.set(type, { type, pieces: new Map(), emplois: 0 }).get(type);
     if (!g) continue;
     g.emplois++;
@@ -161,7 +161,7 @@ export function appliquerGeste(c, g, dossier, now) {
       const l = releve.lignes.find((/** @type {any} */ x) => x.id === id);
       if (!l || l.sorte !== 'role' || !TYPES_A_CLASSER.includes(typeDe(l))) throw new Error(`--pieces : « ${id} » n’est pas un bouton ni un lien du dernier relevé`);
       const o = occurrence(l);
-      const piece = { version: o.version, nom: o.nom, chemin: l.chemin };
+      const piece = identiteDe(o);
       const k = cleIdentite(piece);
       if (g.par === 'ia' && pieces.some((x) => cleIdentite(x.piece) === k && x.par === 'designer')) {
         ecartees.push(`${id} « ${o.nom} », déjà classée par l’humain`);

@@ -82,6 +82,15 @@ const texte = (s) => typeof s === 'string' && s.trim() !== '';
 export const cleIdentite = (p) => JSON.stringify([p.version, p.nom, p.chemin]);
 
 /**
+ * L'identité d'une occurrence dans le fichier de classement : son écriture (le champ garde son nom d'avant, `version`),
+ * son nom et son chemin ; jamais la clé de sa version (D111), qui suit le fond et le texte : une nouvelle mesure ne
+ * change pas l'identité d'une pièce, et une correction écrite avant s'applique encore.
+ * @param {{ ecriture: string, nom: string, ligne: { chemin: string } }} o
+ * @returns {IdentitePiece}
+ */
+export const identiteDe = (o) => ({ version: o.ecriture, nom: o.nom, chemin: o.ligne.chemin });
+
+/**
  * Classement validé ; une erreur d'une ligne nomme le fichier et la ligne fautive.
  * @param {unknown} brut @param {string} [nom]
  * @returns {Classement}
@@ -155,19 +164,19 @@ const groupeDe = (c, type) => c.groupes.find((g) => g.type === type && g.par ===
  */
 
 /**
- * Applique le classement aux occurrences comptées : une pièce classée prend le type de son composant, et sa version
- * suit ; chaque occurrence dit qui l'a classée.
+ * Applique le classement aux occurrences comptées : une pièce classée prend le type de son composant, et son écriture
+ * suit (sa version, ce qu'on voit, est posée ensuite par le constat) ; chaque occurrence dit qui l'a classée.
  * @template {import('./pieces.js').Occurrence} O
  * @param {O[]} occ @param {Classement | undefined} c
  * @returns {(O & { classe: Classe })[]}
  */
 export function appliquerClassement(occ, c) {
   return occ.map((o) => {
-    const e = c && TYPES_A_CLASSER.includes(o.type) ? entreeDe(c, { version: o.version, nom: o.nom, chemin: o.ligne.chemin }) : null;
+    const e = c && TYPES_A_CLASSER.includes(o.type) ? entreeDe(c, identiteDe(o)) : null;
     if (!e) return { ...o, classe: { par: /** @type {const} */ ('regle') } };
     if (e.composant === null) return { ...o, classe: { par: e.par, motif: e.motif, inconnue: true } };
     const type = COMPOSANTS_CLASSABLES[e.composant];
-    return { ...o, type, version: nomDeVersion(type, o.origine), classe: { par: e.par, motif: e.motif } };
+    return { ...o, type, ecriture: nomDeVersion(type, o.origine), classe: { par: e.par, motif: e.motif } };
   });
 }
 
@@ -211,11 +220,11 @@ export function classementDuType(occ, c, type) {
 /**
  * Les groupes de boutons et de liens qui restent à regarder : leur type par la règle, sans entrée de groupe ni pièce
  * classée.
- * @param {{ type: string, version: string, nom: string, ligne: { chemin: string } }[]} occ  les occurrences comptées, types par la règle
+ * @param {{ type: string, ecriture: string, nom: string, ligne: { chemin: string } }[]} occ  les occurrences comptées, types par la règle
  * @param {Classement | undefined} c
  * @returns {string[]}
  */
 export function groupesAClasser(occ, c) {
   const types = [...new Set(occ.map((o) => o.type).filter((t) => TYPES_A_CLASSER.includes(t)))];
-  return types.filter((t) => !(c && (groupeDe(c, t) || occ.some((o) => o.type === t && entreeDe(c, { version: o.version, nom: o.nom, chemin: o.ligne.chemin })))));
+  return types.filter((t) => !(c && (groupeDe(c, t) || occ.some((o) => o.type === t && entreeDe(c, identiteDe(o))))));
 }
