@@ -61,12 +61,13 @@ const nombre = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
 export function classeDite(c) {
   if (!c) return null;
   const n = c.regle + c.ia + c.designer;
-  const motifs = c.motifs.map((m) => m.motif);
   const qui =
     c.regle === n ? 'Classé par la règle'
     : c.ia === n ? 'Proposé par l’IA'
     : c.designer === n ? 'Classé par toi'
     : `Classé : ${[c.regle ? `${c.regle} par la règle` : '', c.ia ? `${c.ia} proposé${c.ia > 1 ? 's' : ''} par l’IA` : '', c.designer ? `${c.designer} par toi` : ''].filter(Boolean).join(', ')}`;
+  // Le motif de l'IA n'est jamais réécrit ; il dit les pièces que l'humain a classées ailleurs depuis.
+  const motifs = c.motifs.map((m) => (m.corriges ? `${m.motif} (dont ${m.corriges} ${m.corriges > 1 ? 'corrigés' : 'corrigé'} par toi depuis)` : m.motif));
   const vu = c.groupe && c.regle === n ? ` ; vu par ${QUI[c.groupe.par]} : ${c.groupe.motif}` : '';
   const inconnues = c.inconnues.length
     ? ` ${c.inconnues[0].par === 'ia' ? 'L’IA ne reconnaît pas' : 'Tu ne reconnais pas'} ${nombre(c.inconnues.length, 'pièce', 'pièces')} : ${[...new Set(c.inconnues.map((x) => x.motif))].join(' ; ')}.`
@@ -171,19 +172,30 @@ export function appliquerClassement(occ, c) {
 }
 
 /**
- * Ce que le constat dit du classement d'un type : combien d'emplois chacun a classés, les motifs (sans doublon), les
- * pièces non reconnues, et le groupe regardé d'un seul tenant.
+ * Les pièces que l'IA a mises dans ce type avec ce motif, et que l'humain a classées ailleurs depuis : son entrée sur
+ * la même pièce nomme un autre composant, ou aucun.
+ * @param {Classement | undefined} c @param {string} type @param {string} motif
+ */
+const corrigesDe = (c, type, motif) =>
+  c ? c.pieces.filter((p) => p.par === 'ia' && p.motif === motif && p.composant !== null && COMPOSANTS_CLASSABLES[p.composant] === type && entreeDe(c, p.piece)?.par === 'designer' && entreeDe(c, p.piece)?.composant !== p.composant).length : 0;
+
+/**
+ * Ce que le constat dit du classement d'un type : combien d'emplois chacun a classés, les motifs (sans doublon ; pour
+ * ceux de l'IA, les pièces corrigées par l'humain depuis), les pièces non reconnues, et le groupe regardé d'un seul tenant.
  * @param {{ classe: Classe, nom: string }[]} occ  les occurrences comptées du type
  * @param {Classement | undefined} c @param {string} type
  */
 export function classementDuType(occ, c, type) {
   /** @param {(o: { classe: Classe }) => boolean} f */
   const n = (f) => occ.filter(f).length;
-  /** @type {{ par: Par, motif: string }[]} */
+  /** @type {{ par: Par, motif: string, corriges?: number }[]} */
   const motifs = [];
   for (const o of occ)
-    if (o.classe.par !== 'regle' && !o.classe.inconnue && !motifs.some((m) => m.par === o.classe.par && m.motif === o.classe.motif))
-      motifs.push({ par: o.classe.par, motif: /** @type {string} */ (o.classe.motif) });
+    if (o.classe.par !== 'regle' && !o.classe.inconnue && !motifs.some((m) => m.par === o.classe.par && m.motif === o.classe.motif)) {
+      const motif = /** @type {string} */ (o.classe.motif);
+      const corriges = o.classe.par === 'ia' ? corrigesDe(c, type, motif) : 0;
+      motifs.push({ par: o.classe.par, motif, ...(corriges ? { corriges } : {}) });
+    }
   const inconnues = occ.filter((o) => o.classe.inconnue).map((o) => ({ nom: o.nom, par: /** @type {Par} */ (o.classe.par), motif: /** @type {string} */ (o.classe.motif) }));
   const g = c ? groupeDe(c, type) : null;
   return {

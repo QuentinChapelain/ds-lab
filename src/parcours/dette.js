@@ -178,9 +178,9 @@ function versionDe(v) {
     .map((/** @type {any} */ x) => ({ capture: String(x.a.capture), fois: x.a.fois ?? 0 }));
   const toutes = app.length ? app : v.capture ? [{ capture: String(v.capture), fois: v.fois }] : [];
   const reste = toutes.slice(IMAGES_PAR_VERSION);
+  // Une pièce sans nom se dit « sans texte », même seule dans sa version : la rangée n'est jamais muette (Quentin, 04/12).
   /** @type {string[]} */
-  const noms = (v.noms ?? []).map((/** @type {any} */ n) => String(n.nom));
-  const dits = noms.length === 1 && noms[0] === '' ? [] : noms;
+  const dits = (v.noms ?? []).map((/** @type {any} */ n) => String(n.nom));
   return {
     nom: String(v.nomCode ?? v.nom),
     fois: v.fois,

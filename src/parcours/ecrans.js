@@ -156,10 +156,11 @@ button:focus-visible, input:focus-visible { outline: var(--border-width-focus) s
 .rang.empile .preuve { gap: var(--gap-between-components); }
 .rangee { display: flex; flex-direction: column; gap: var(--gap-between-blocks); }
 .rangee .noms, .rangee .plus { color: var(--text-secondary); ${style('body-small')} }
-/* Les images sur le fond discret du papier, chacune cernée, pour qu'une pièce blanche se voie. Toutes à la même
-   échelle, leur taille en px CSS, et seule une image plus large que la colonne rétrécit. */
+/* Les images sur le fond discret du papier, pour qu'une pièce blanche se voie. Aucun trait autour, il se lirait comme
+   une bordure du composant. Toutes à la même échelle, leur taille en px CSS. Une grande pièce est réduite à
+   HAUTEUR_MAX_IMAGE, et dite. Une image plus large que la colonne rétrécit encore. */
 .captures { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-between-components); background: var(--background-subtle); }
-.captures img { max-width: 100%; height: auto; outline: var(--border-width-default) solid var(--border-default); }
+.captures img { max-width: 100%; height: auto; }
 /* Le dessin d'une version dont l'image n'a pas pu être prise (D104) : un cadre et une ligne, aux couleurs des jetons. */
 .sans-image { flex: none; width: var(--avatar-size-large); height: var(--height-control-medium); }
 .sans-image .cadre { fill: var(--background-subtle); stroke: var(--border-subtle); }
@@ -472,26 +473,40 @@ const sansImage = (nom, x) =>
   `<svg class="sans-image" viewBox="0 0 72 32" role="img" aria-label="${esc(`${nom}, ${x.nom} : image non prise`)}"><title>${esc(`${x.nom}, ${fois(x.fois)} ; image non prise : ${x.imageTombee}`)}</title><rect class="cadre" x="1" y="1" width="70" height="30" rx="6"/><rect class="ligne" x="16" y="13" width="40" height="6" rx="3"/></svg>`;
 
 /**
+ * Une pièce plus haute est réduite à cette hauteur, en px CSS, à ses proportions, et la rangée le dit (Quentin,
+ * 04/12/2026) : une bannière de 420 px ne fait plus un écran de haut ; les cartes ordinaires (104 à 128 px sur son site),
+ * les boutons, les liens et les champs gardent leur taille réelle.
+ */
+const HAUTEUR_MAX_IMAGE = 160;
+
+/**
  * La ligne d'un composant de la dette (D110), de haut en bas : le compte et le nom ; le texte sur toute la largeur
  * (versions, emplois, qui a classé et pourquoi) ; une rangée par version : son nom, ses emplois, « sans aucun style »
- * pour une version nue, ses images sur papier, une par apparence, à la même échelle (leur taille en px CSS), puis les
- * noms de ses pièces.
+ * pour une version nue, ses images sur papier, une par apparence, à la même échelle (leur taille en px CSS ; une grande
+ * pièce réduite à HAUTEUR_MAX_IMAGE, et dite), puis les noms de ses pièces.
  * @param {import('./dette.js').Type} t @param {string} captures  l'adresse du dossier des captures
  * @param {Record<string, [number, number]>} [tailles]  la taille affichée de chaque capture, en px CSS
  */
 export function ligneDeComposant(t, captures, tailles = {}) {
   const nom = t.affiche ?? t.nom;
-  /** @param {string} src @param {string} alt @param {string} titre */
-  const img = (src, alt, titre) => {
+  /** @param {string} src @param {string} alt @param {string} titre @param {number[]} reduites  les hauteurs réelles des images réduites */
+  const img = (src, alt, titre, reduites) => {
     const d = tailles[src];
-    return `<img src="${esc(`${captures}/${src}`)}" alt="${esc(alt)}" title="${esc(titre)}"${d ? ` width="${d[0]}" height="${d[1]}"` : ''}>`;
+    if (d && d[1] > HAUTEUR_MAX_IMAGE) reduites.push(d[1]);
+    const [l, h] = d && d[1] > HAUTEUR_MAX_IMAGE ? [Math.round((d[0] * HAUTEUR_MAX_IMAGE) / d[1]), HAUTEUR_MAX_IMAGE] : (d ?? []);
+    return `<img src="${esc(`${captures}/${src}`)}" alt="${esc(alt)}" title="${esc(titre)}"${d ? ` width="${l}" height="${h}"` : ''}>`;
   };
   const rangees = t.versions.map((v) => {
     // L'image de sa première pièce non prise (D104) : le dessin, puis les images de ses autres apparences.
     const tombee = v.imageTombee && !v.capture ? [sansImage(nom, v)] : [];
-    const images = [...tombee, ...v.images.map((x) => img(x.capture, `${nom}, ${v.nom}`, `${v.nom}, ${fois(x.fois)}`))];
+    /** @type {number[]} */
+    const reduites = [];
+    const images = [...tombee, ...v.images.map((x) => img(x.capture, `${nom}, ${v.nom}`, `${v.nom}, ${fois(x.fois)}`, reduites))];
+    const reduite = reduites.length
+      ? `<p class="plus">${esc(`${reduites.length > 1 ? 'Réduites' : 'Réduite'} : ${listeFr(reduites.map(String))} px en vrai.`)}</p>`
+      : '';
     const p = v.imagesEnPlus?.apparences ?? 0;
-    const plus = p ? `<p class="plus">${esc(`et ${p} ${p > 1 ? 'autres apparences' : 'autre apparence'}, ${nombre(v.imagesEnPlus.fois, 'emploi', 'emplois')}`)}</p>` : '';
+    const plus = reduite + (p ? `<p class="plus">${esc(`et ${p} ${p > 1 ? 'autres apparences' : 'autre apparence'}, ${nombre(v.imagesEnPlus.fois, 'emploi', 'emplois')}`)}</p>` : '');
     const k = v.nomsEnPlus ?? 0;
     const noms = v.noms?.length ? `<p class="noms">${esc(k ? `${v.noms.join(', ')} et ${k} ${k > 1 ? 'autres' : 'autre'}` : listeFr(v.noms))}</p>` : '';
     const titre = `<p class="titre-version"><strong>${esc(v.nom)}</strong> ${esc(`${nombre(v.fois, 'emploi', 'emplois')}${v.sansStyle ? ', sans aucun style' : ''}`)}</p>`;

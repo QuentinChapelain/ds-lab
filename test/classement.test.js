@@ -36,12 +36,18 @@
  *        un nom long est coupé ;
  *   CL18 le compte dit ce que le motif peut citer : les pièces présentes sur toutes les pages, hors des chiffres, sont
  *        dites « et n sur toutes les pages, non comptées » ;
- *   CL19 une pièce claire se voit : les images sont posées sur le fond discret du papier, chacune cernée d'un trait, par
- *        les variables du thème ;
+ *   CL19 une pièce claire se voit : les images sont posées sur le fond discret du papier, par les variables du thème ;
  *   CL20 une même échelle pour toutes les images de la dette : leur taille en px CSS (les pixels de la capture divisés
  *        par sa densité), jamais rétrécies à une hauteur fixe ;
  *   CL21 la mesure garde une capture par pièce, pour le classement ; le constat ne porte plus la liste des pièces en
  *        images.
+ * La reprise des rangées, un piège par point, écrits avant le code :
+ *   CL22 aucune image n'est cernée : un trait autour d'elle se lirait comme une bordure du composant ;
+ *   CL23 une grande pièce est réduite à 160 px de haut, à ses proportions, et la rangée le dit avec sa hauteur réelle
+ *        (« Réduite : 420 px en vrai. ») ; une pièce de 160 px ou moins garde sa taille, sans rien dire ;
+ *   CL24 une version dont aucune pièce n'a de nom écrit « sans texte » sous ses images ;
+ *   CL25 le motif de l'IA n'est pas réécrit, mais dit les pièces que l'humain a classées ailleurs depuis :
+ *        « dont 1 corrigé par toi depuis ».
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -106,7 +112,7 @@ test('CL2 le classement appliqué ; l’écran dit « proposé par l’IA » et 
   const dette = detteDe({ constat, audit: null }).composants;
   const ligneDe = (/** @type {string} */ a) => dette.types.find((t) => t.affiche === a);
   assert.equal(ligneDe('Pagination')?.classe, 'Proposé par l’IA : 1, 2, 3 et Suivante côte à côte dans la navigation « Pages ».');
-  assert.equal(ligneDe('FilterChip')?.classe, 'Proposé par l’IA : des statuts côte à côte sous « Statut », l’actif en gras.');
+  assert.equal(ligneDe('FilterChip')?.classe, 'Proposé par l’IA : des statuts côte à côte sous « Statut », l’actif en gras (dont 1 corrigé par toi depuis).');
   assert.match(String(ligneDe('TextField')?.classe), /^Classé par la règle\.$/);
   // Ce que l'IA ne reconnaît pas garde son type, et se dit.
   assert.match(String(ligneDe('Button')?.classe), /L’IA ne reconnaît pas 1 pièce : il ouvre un panneau : ni un filtre ni une action seule\.$/);
@@ -248,10 +254,48 @@ test('CL18 les pièces présentes sur toutes les pages sont dites, non comptées
   assert.equal(note(0), '1 version pour 1 emploi');
 });
 
-test('CL19 une pièce claire se voit : fond discret du papier, chaque image cernée, par les variables du thème', () => {
+test('CL19 une pièce claire se voit : fond discret du papier, par les variables du thème', () => {
   const h = pageDuParcours(partie({}));
   assert.match(h, /\.captures \{[^}]*background: var\(--background-subtle\)/);
-  assert.match(h, /\.captures img \{[^}]*outline: var\(--border-width-default\) solid var\(--border-default\)/);
+});
+
+test('CL22 aucune image n’est cernée : le trait se lirait comme une bordure du composant', () => {
+  const h = pageDuParcours(partie({}));
+  const regles = [...h.matchAll(/([^{}]*\bimg\b[^{}]*)\{([^}]*)\}/g)].filter(([, sel]) => /\.captures|\.rangee/.test(sel));
+  assert.ok(regles.length, 'la règle des images des rangées');
+  for (const [, sel, corps] of regles) assert.doesNotMatch(corps, /outline|border|box-shadow/, sel.trim());
+});
+
+test('CL23 une grande pièce est réduite à 160 px de haut, et la rangée le dit ; une petite garde sa taille', () => {
+  const t = ligneDette(constat, 'Pagination');
+  const [a, b] = t.versions.map((v) => v.images[0].capture);
+  // La grande : 300 × 420 px, montrée à 160 px de haut, à ses proportions (300 × 160 / 420 = 114).
+  const r = rangees(ligneDeComposant(t, '/captures', { [a]: [300, 420], [b]: [80, 160] }));
+  assert.match(r[0], / width="114" height="160"/);
+  assert.match(r[0], /<p class="plus">Réduite : 420 px en vrai\.<\/p>/);
+  // À 160 px tout juste : sa taille, rien de dit.
+  assert.match(r[1], / width="80" height="160"/);
+  assert.doesNotMatch(r[1], /Réduite/);
+});
+
+test('CL24 une version dont aucune pièce n’a de nom écrit « sans texte »', () => {
+  const r = avecLiens(() => ({ nom: '' }));
+  assert.match(r, /<p class="noms">sans texte<\/p>/);
+});
+
+test('CL25 le motif de l’IA dit les pièces corrigées par l’humain depuis, sans être réécrit', () => {
+  const c = type('puce de filtre').classement;
+  assert.deepEqual(c.motifs.map((/** @type {any} */ m) => [m.motif, m.corriges]), [['des statuts côte à côte sous « Statut », l’actif en gras', 1]]);
+  // Le motif de la pagination, que l'humain n'a pas touché, ne dit rien de plus.
+  assert.doesNotMatch(String(ligneDette(constat, 'Pagination').classe), /corrigé/);
+  // Deux corrigées : au pluriel.
+  const deux = validerClassement({
+    pieces: [
+      ...lireClassement(CLASSEMENT).pieces,
+      { piece: { version: 'bouton avec texte / Fait maison / filtre', nom: 'Payées', chemin: 'main.panneau:1>div.filtres:2>button.filtre:2' }, composant: 'Button', par: 'designer', motif: 'une action', date: '' },
+    ],
+  });
+  assert.match(String(ligneDette(construireConstat(releve, undefined, { classement: deux }), 'FilterChip').classe), /l’actif en gras \(dont 2 corrigés par toi depuis\)\./);
 });
 
 test('CL20 une même échelle : chaque image à sa taille en px CSS, jamais rétrécie à une hauteur fixe', () => {
