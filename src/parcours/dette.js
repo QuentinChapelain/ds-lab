@@ -16,10 +16,12 @@ import { classeDite } from '../composants/classement.js';
 /**
  * @typedef {{ valeur: string, fois: number }} Valeur
  * @typedef {{ cle: 'colors' | 'fontSizes' | 'spacing' | 'radii', titre: string, compte: number, note: string | null, valeurs: (Valeur & { hors?: boolean, gris?: boolean })[] }} Famille
- * @typedef {{ nom: string, affiche: string, versions: { nom: string, fois: number, capture: string | null, imageTombee?: string, sansStyle: boolean }[], fois: number, hauteurs: number[], note: string, classe: string | null,
- *   pieces: { nom: string, fois: number, capture: string | null }[], piecesEnPlus: { pieces: number, fois: number } }} Type
- *   classe : qui a classé le type, la règle, l'IA ou l'humain, avec le motif (D110) ; null quand aucun classement n'est lu ;
- *   pieces : pour un bouton ou un lien, chaque pièce distincte à l'œil, avec son image ; piecesEnPlus : celles qui ne se montrent pas
+ * @typedef {{ nom: string, fois: number, capture: string | null, imageTombee?: string, sansStyle: boolean, images: { capture: string, fois: number }[],
+ *   imagesEnPlus: { apparences: number, fois: number }, noms: string[], nomsEnPlus: number }} Version
+ *   une rangée de la ligne d'un type : images, une par apparence (son jeu de mesures), au plus IMAGES_PAR_VERSION, les
+ *   plus employées d'abord ; noms, ceux de ses pièces, au plus NOMS_MONTRES, coupés à NOM_LONG caractères
+ * @typedef {{ nom: string, affiche: string, versions: Version[], fois: number, hauteurs: number[], note: string, classe: string | null }} Type
+ *   classe : qui a classé le type, la règle, l'IA ou l'humain, avec le motif (D110) ; null quand aucun classement n'est lu
  * @typedef {{ valeurs: { total: number, familles: Famille[] } | null, composants: { types: Type[], aussi: string[], aClasser: string[] } }} Dette
  *   aClasser : les groupes de boutons et de liens que personne n'a regardés, par leur nom du métier
  */
@@ -151,6 +153,47 @@ export function valeurs(audit) {
 /** Le nom d'un type au début d'une ligne. @param {string} n */
 const majuscule = (n) => n.charAt(0).toUpperCase() + n.slice(1);
 
+/** Au plus tant d'images dans la rangée d'une version, une par apparence ; les autres sont comptées. */
+const IMAGES_PAR_VERSION = 4;
+/** Au plus tant de noms de pièces sous les images d'une version (un groupe classé par l'IA en a 4 à 6) ; puis « et n autres ». */
+const NOMS_MONTRES = 6;
+/** Un nom de pièce plus long est coupé : le nom d'une carte cliquable est souvent tout son texte. */
+const NOM_LONG = 40;
+
+/** @param {string} n */
+const nomCourt = (n) => (n === '' ? 'sans texte' : n.length > NOM_LONG ? `${n.slice(0, NOM_LONG).trimEnd()}…` : n);
+
+/**
+ * La rangée d'une version : ses images, une par apparence, les plus employées d'abord, et les noms de ses pièces. Un
+ * constat d'avant n'a ni noms ni images d'apparence : sa rangée montre l'image de la version, sans noms.
+ * @param {any} v  une version du constat
+ * @returns {Version}
+ */
+function versionDe(v) {
+  /** @type {{ capture: string, fois: number }[]} */
+  const app = (v.apparences ?? [])
+    .map((/** @type {any} */ a, /** @type {number} */ i) => ({ a, i }))
+    .filter((/** @type {any} */ x) => x.a.capture)
+    .sort((/** @type {any} */ x, /** @type {any} */ y) => (y.a.fois ?? 0) - (x.a.fois ?? 0) || x.i - y.i)
+    .map((/** @type {any} */ x) => ({ capture: String(x.a.capture), fois: x.a.fois ?? 0 }));
+  const toutes = app.length ? app : v.capture ? [{ capture: String(v.capture), fois: v.fois }] : [];
+  const reste = toutes.slice(IMAGES_PAR_VERSION);
+  /** @type {string[]} */
+  const noms = (v.noms ?? []).map((/** @type {any} */ n) => String(n.nom));
+  const dits = noms.length === 1 && noms[0] === '' ? [] : noms;
+  return {
+    nom: String(v.nomCode ?? v.nom),
+    fois: v.fois,
+    capture: v.capture ?? null,
+    ...(v.imageTombee ? { imageTombee: String(v.imageTombee) } : {}),
+    sansStyle: v.origineCle === 'nu',
+    images: toutes.slice(0, IMAGES_PAR_VERSION),
+    imagesEnPlus: { apparences: reste.length, fois: reste.reduce((n, x) => n + x.fois, 0) },
+    noms: dits.slice(0, NOMS_MONTRES).map(nomCourt),
+    nomsEnPlus: Math.max(0, dits.length - NOMS_MONTRES),
+  };
+}
+
 
 /**
  * Les composants : une ligne par type qui a des versions, sa note (versions pour emplois, puis ceux sans aucun style,
@@ -163,7 +206,7 @@ function composants(constat) {
   const types = (constat.types ?? [])
     .filter((/** @type {any} */ t) => (t.versions ?? []).length)
     .map((/** @type {any} */ t) => {
-      const versions = t.versions.map((/** @type {any} */ v) => ({ nom: String(v.nomCode ?? v.nom), fois: v.fois, capture: v.capture ?? null, ...(v.imageTombee ? { imageTombee: String(v.imageTombee) } : {}), sansStyle: v.origineCle === 'nu' }));
+      const versions = t.versions.map(versionDe);
       const hauteurs = [...new Set(t.versions.flatMap((/** @type {any} */ v) => (v.apparences ?? []).map((/** @type {any} */ a) => Math.round(a.mesures?.hauteur ?? 0))).filter(Boolean))].sort((a, b) => a - b);
       const nus = versions.filter((/** @type {{ sansStyle: boolean }} */ v) => v.sansStyle).reduce((n, /** @type {{ fois: number }} */ v) => n + v.fois, 0);
       const suite = nus
@@ -171,6 +214,10 @@ function composants(constat) {
         : hauteurs.length > 1
           ? ` ; ${enLettres(hauteurs.length).toLowerCase()} hauteurs : ${liste(hauteurs.map(String))} px`
           : '';
+      // Les pièces du gabarit, sur chaque page, ne sont dans aucun chiffre (D46) ; le motif d'un classement peut les citer :
+      // la note les dit, hors du compte.
+      const g = t.gabarit?.elements ?? 0;
+      const gabarit = g ? `, et ${g} sur toutes les pages, non ${g > 1 ? 'comptées' : 'comptée'}` : '';
       // La clé française reste pour les tables (Diapason, la remise) ; l'écran dit le nom du métier, en anglais (D109).
       return {
         nom: majuscule(String(t.nom)),
@@ -178,12 +225,9 @@ function composants(constat) {
         versions,
         fois: t.fois,
         hauteurs,
-        note: `${nombre(versions.length, 'version', 'versions')} pour ${nombre(t.fois, 'emploi', 'emplois')}${suite}`,
+        note: `${nombre(versions.length, 'version', 'versions')} pour ${nombre(t.fois, 'emploi', 'emplois')}${suite}${gabarit}`,
         // Qui a classé (D110), dit seulement quand un classement est lu : une partie sans classement ne change pas.
         classe: constat.classement?.lu ? classeDite(t.classement) : null,
-        // Les pièces d'un groupe de boutons ou de liens, une image chacune ; un constat d'avant n'en a pas.
-        pieces: (t.pieces ?? []).map((/** @type {any} */ p) => ({ nom: String(p.nom), fois: p.fois, capture: p.capture ?? null })),
-        piecesEnPlus: t.piecesEnPlus ?? { pieces: 0, fois: 0 },
       };
     });
   const zone = constat.scores?.accessibilite?.echecs?.zone ?? 0;

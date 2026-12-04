@@ -152,8 +152,14 @@ button:focus-visible, input:focus-visible { outline: var(--border-width-focus) s
 .rang.empile .texte p { max-width: var(--width-column); }
 .ruban { overflow: hidden; border-radius: var(--border-radius-control); }
 .ruban svg { display: block; width: 100%; height: var(--height-control-medium); }
-.captures { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-between-components); }
-.captures img { max-width: 100%; max-height: var(--avatar-size-large); width: auto; }
+/* Une rangée par version, son nom et ses emplois, ses images, puis les noms de ses pièces. */
+.rang.empile .preuve { gap: var(--gap-between-components); }
+.rangee { display: flex; flex-direction: column; gap: var(--gap-between-blocks); }
+.rangee .noms, .rangee .plus { color: var(--text-secondary); ${style('body-small')} }
+/* Les images sur le fond discret du papier, chacune cernée, pour qu'une pièce blanche se voie. Toutes à la même
+   échelle, leur taille en px CSS, et seule une image plus large que la colonne rétrécit. */
+.captures { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-between-components); background: var(--background-subtle); }
+.captures img { max-width: 100%; height: auto; outline: var(--border-width-default) solid var(--border-default); }
 /* Le dessin d'une version dont l'image n'a pas pu être prise (D104) : un cadre et une ligne, aux couleurs des jetons. */
 .sans-image { flex: none; width: var(--avatar-size-large); height: var(--height-control-medium); }
 .sans-image .cadre { fill: var(--background-subtle); stroke: var(--border-subtle); }
@@ -467,21 +473,31 @@ const sansImage = (nom, x) =>
 
 /**
  * La ligne d'un composant de la dette (D110), de haut en bas : le compte et le nom ; le texte sur toute la largeur
- * (versions, emplois, qui a classé et pourquoi) ; les images sur papier, une par pièce pour un bouton ou un lien,
- * au-delà de 24 le reste compté, sinon une par version.
+ * (versions, emplois, qui a classé et pourquoi) ; une rangée par version : son nom, ses emplois, « sans aucun style »
+ * pour une version nue, ses images sur papier, une par apparence, à la même échelle (leur taille en px CSS), puis les
+ * noms de ses pièces.
  * @param {import('./dette.js').Type} t @param {string} captures  l'adresse du dossier des captures
+ * @param {Record<string, [number, number]>} [tailles]  la taille affichée de chaque capture, en px CSS
  */
-export function ligneDeComposant(t, captures) {
+export function ligneDeComposant(t, captures, tailles = {}) {
   const nom = t.affiche ?? t.nom;
   /** @param {string} src @param {string} alt @param {string} titre */
-  const img = (src, alt, titre) => `<img src="${esc(`${captures}/${src}`)}" alt="${esc(alt)}" title="${esc(titre)}">`;
-  const pieces = t.pieces ?? [];
-  const images = pieces.length
-    ? pieces.map((p) => (p.capture ? img(p.capture, `${nom}, ${p.nom || 'sans texte'}`, `${p.nom || 'sans texte'}, ${fois(p.fois)}`) : sansImage(nom, { nom: p.nom || 'sans texte', fois: p.fois, imageTombee: 'pas de capture' })))
-    : t.versions.filter((x) => x.capture || x.imageTombee).map((x) => (x.capture ? img(x.capture, `${nom}, ${x.nom}`, `${x.nom}, ${fois(x.fois)}${x.sansStyle ? ', sans style' : ''}`) : sansImage(nom, x)));
-  const enPlus = t.piecesEnPlus?.pieces ?? 0;
-  const plus = enPlus ? `<p class="plus">${esc(`et ${enPlus} ${enPlus > 1 ? 'autres pièces' : 'autre pièce'}, ${fois(t.piecesEnPlus.fois)}`)}</p>` : '';
-  return `<section class="rang empile"><div class="cote"><span class="n">${t.versions.length}</span><h3>${esc(nom)}</h3></div><div class="texte"><p>${esc(t.note)}</p>${t.classe ? `<p class="classe">${esc(t.classe)}</p>` : ''}</div><div class="preuve">${images.length ? `<div class="papier papier-bloc captures">${images.join('')}</div>` : ''}${plus}</div></section>`;
+  const img = (src, alt, titre) => {
+    const d = tailles[src];
+    return `<img src="${esc(`${captures}/${src}`)}" alt="${esc(alt)}" title="${esc(titre)}"${d ? ` width="${d[0]}" height="${d[1]}"` : ''}>`;
+  };
+  const rangees = t.versions.map((v) => {
+    // L'image de sa première pièce non prise (D104) : le dessin, puis les images de ses autres apparences.
+    const tombee = v.imageTombee && !v.capture ? [sansImage(nom, v)] : [];
+    const images = [...tombee, ...v.images.map((x) => img(x.capture, `${nom}, ${v.nom}`, `${v.nom}, ${fois(x.fois)}`))];
+    const p = v.imagesEnPlus?.apparences ?? 0;
+    const plus = p ? `<p class="plus">${esc(`et ${p} ${p > 1 ? 'autres apparences' : 'autre apparence'}, ${nombre(v.imagesEnPlus.fois, 'emploi', 'emplois')}`)}</p>` : '';
+    const k = v.nomsEnPlus ?? 0;
+    const noms = v.noms?.length ? `<p class="noms">${esc(k ? `${v.noms.join(', ')} et ${k} ${k > 1 ? 'autres' : 'autre'}` : listeFr(v.noms))}</p>` : '';
+    const titre = `<p class="titre-version"><strong>${esc(v.nom)}</strong> ${esc(`${nombre(v.fois, 'emploi', 'emplois')}${v.sansStyle ? ', sans aucun style' : ''}`)}</p>`;
+    return `<div class="rangee">${titre}${images.length ? `<div class="papier papier-bloc captures">${images.join('')}</div>` : ''}${plus}${noms}</div>`;
+  });
+  return `<section class="rang empile"><div class="cote"><span class="n">${t.versions.length}</span><h3>${esc(nom)}</h3></div><div class="texte"><p>${esc(t.note)}</p>${t.classe ? `<p class="classe">${esc(t.classe)}</p>` : ''}</div><div class="preuve">${rangees.join('')}</div></section>`;
 }
 
 /**
@@ -661,7 +677,7 @@ ${v.familles.map((f) => rang(f.compte, f.titre, f.note, f.valeurs.length ? (f.cl
     : '';
   const composants = `<section class="groupe" aria-labelledby="t-composants"><div class="titre-bloc"><h2 id="t-composants">Les composants</h2><a href="${esc(d.composantsHref)}">Voir tous les composants</a></div>
 ${attente}<div class="empiles">
-${c.types.map((t) => ligneDeComposant(t, d.captures)).join('\n')}
+${c.types.map((t) => ligneDeComposant(t, d.captures, d.tailles)).join('\n')}
 </div>
 ${c.aussi.length ? `<p class="pied">À regarder aussi : ${esc(c.aussi.join(' '))}</p>` : ''}</section>`;
   const autres = d.autres.length

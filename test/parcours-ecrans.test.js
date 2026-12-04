@@ -415,7 +415,8 @@ test('EC5 la dette : une phrase, le total en parts, une ligne par famille et par
   assert.match(h, /<li class="hors"><svg width="15" height="14" viewBox="0 0 15 14" aria-hidden="true"><title>10\.5px, 1 fois<\/title><text x="0" y="10\.5" font-size="10\.5"/);
   assert.match(h, /<a href="\/sorties\/audit\/orbe\/127\.0\.0\.1_4173\/2026-11-24T1330\/rapport\.html">Voir toutes les valeurs<\/a>/);
   assert.match(h, /<a href="\/sorties\/composants\/orbe\/127\.0\.0\.1_4173\/2026-11-24T1330\/constat\.html">Voir tous les composants<\/a>/);
-  assert.equal(h.match(/<img src="\/sorties\/composants\/orbe\/127\.0\.0\.1_4173\/2026-11-24T1330\/captures\/p\d-e\d+\.png" alt="[^"]+" title="[^"]+ fois[^"]*">/g)?.length, 11);
+  // Une image par version (ce constat d'avant n'a pas d'images par apparence), à sa taille en px CSS.
+  assert.equal(h.match(/<img src="\/sorties\/composants\/orbe\/127\.0\.0\.1_4173\/2026-11-24T1330\/captures\/p\d-e\d+\.png" alt="[^"]+" title="[^"]+ fois[^"]*" width="\d+" height="\d+">/g)?.length, 11);
   assert.equal(h.match(/<section class="rang">/g)?.length, 4, 'quatre familles');
   // Un type : le compte et le nom, le texte sur toute la largeur, puis les images (D110).
   assert.equal(h.match(/<section class="rang empile"><div class="cote">.*?<\/div><div class="texte">.*?<\/div><div class="preuve">/g)?.length, 3, 'trois types');

@@ -14,9 +14,9 @@
  *   CL5 sans classement, rien ne change à l'écran : aucune ligne ne dit qui a classé.
  * La ligne d'un composant se lit, écrits avant le code :
  *   CL6 la ligne d'un composant, de haut en bas : le compte et le nom, puis le texte sur toute la largeur (versions,
- *       emplois, qui a classé et pourquoi), puis les images, une par pièce ;
- *   CL7 toutes les pièces d'un groupe de boutons ou de liens se voient : une image par pièce distincte à l'œil (même
- *       texte et même apparence : une seule, avec son compte) ; au-delà de 24, la ligne compte le reste ;
+ *       emplois, qui a classé et pourquoi), puis les rangées des versions ;
+ *   CL7 toutes les pièces d'un groupe de boutons ou de liens se nomment : chaque version dit les noms de ses pièces,
+ *       ou les compte, et leurs emplois font ceux de la version ;
  *   CL8 une version n'est jamais sans image, même née d'un classement ;
  *   CL9 « Voir tous les composants » dit qui a classé, avec le motif, en HTML et en Markdown ;
  *   CL10 un motif de plus de 100 caractères est refusé à l'écriture ; un fichier déjà écrit se lit encore.
@@ -27,6 +27,21 @@
  *        fin de la mesure (la ligne reste, immobile) ; sans fin de mesure lue, ou revu, il ne se recharge pas ;
  *   CL13 une partie sans groupe à classer ne dit rien et ne change pas, que la mesure soit fraîche ou non ;
  *   CL14 docs/commandes.md dit la limite de 100 caractères du motif de npm run classer.
+ * Une rangée par version, les pièces en texte, un piège par point, écrits avant le code :
+ *   CL15 une rangée par version : son nom, son compte, « sans aucun style » dit en clair pour une version nue, puis ses
+ *        images ;
+ *   CL16 une image par apparence, pas par texte : douze pièces de même apparence et de textes différents font une image ;
+ *        au-delà de 4 apparences, la rangée compte le reste ;
+ *   CL17 les pièces en texte, sous les images : leurs noms, les plus employées d'abord, 6 au plus, puis « et n autres » ;
+ *        un nom long est coupé ;
+ *   CL18 le compte dit ce que le motif peut citer : les pièces présentes sur toutes les pages, hors des chiffres, sont
+ *        dites « et n sur toutes les pages, non comptées » ;
+ *   CL19 une pièce claire se voit : les images sont posées sur le fond discret du papier, chacune cernée d'un trait, par
+ *        les variables du thème ;
+ *   CL20 une même échelle pour toutes les images de la dette : leur taille en px CSS (les pixels de la capture divisés
+ *        par sa densité), jamais rétrécies à une hauteur fixe ;
+ *   CL21 la mesure garde une capture par pièce, pour le classement ; le constat ne porte plus la liste des pièces en
+ *        images.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -149,28 +164,121 @@ test('CL6 la ligne d’un composant : le compte et le nom, puis le texte sur tou
   assert.match(h.slice(cote, texte), /<span class="n">2<\/span><h3>Pagination<\/h3>/);
   assert.doesNotMatch(h.slice(cote, texte), /Proposé par/);
   assert.match(h.slice(texte, preuve), /2 versions pour 4 emplois.*Proposé par l’IA : 1, 2, 3 et Suivante/s);
-  // Une image par pièce : 1, 2, 3, Suivante.
-  assert.equal(h.slice(preuve).match(/<img /g)?.length, 4);
+  // Sous le texte, une rangée par version.
+  assert.equal(rangees(h).length, 2);
 });
 
-test('CL7 toutes les pièces d’un groupe se voient, une image par pièce distincte ; au-delà de 24, le reste est compté', () => {
+test('CL7 toutes les pièces d’un groupe se nomment ; leurs emplois font ceux de la version', () => {
   const boutons = [...TYPES_BOUTONS_LIENS, 'pagination', 'puce de filtre'];
-  for (const t of constat.types.filter((/** @type {any} */ x) => boutons.includes(x.nom))) {
-    assert.ok(t.pieces?.length, `${t.nom} : aucune pièce`);
-    for (const p of t.pieces) assert.ok(p.capture, `${t.nom} : « ${p.nom} » sans image`);
-    assert.equal(t.pieces.reduce((n, /** @type {any} */ p) => n + p.fois, 0) + (t.piecesEnPlus?.fois ?? 0), t.fois, t.nom);
-  }
-  assert.deepEqual(type('pagination').pieces.map((/** @type {any} */ p) => p.nom), ['1', '2', '3', 'Suivante']);
-  // Trente boutons de plus, tous différents : 24 se voient, le reste est compté.
-  const modele = ligne('Exporter en CSV');
-  const plus = Array.from({ length: 30 }, (_, i) => ({ ...modele, index: 900 + i, id: `p1-e${900 + i}`, nom: `Action ${i + 1}`, chemin: `${modele.chemin}>x:${i + 1}` }));
-  const avant = construireConstat(releve).types.find((t) => t.nom === 'bouton avec texte')?.pieces ?? [];
+  for (const t of constat.types.filter((/** @type {any} */ x) => boutons.includes(x.nom)))
+    for (const v of t.versions) {
+      assert.ok(v.noms?.length, `${t.nom}, ${v.nomCode} : aucun nom`);
+      assert.equal(v.noms.reduce((n, /** @type {any} */ p) => n + p.fois, 0), v.fois, `${t.nom}, ${v.nomCode}`);
+    }
+  const noms = type('pagination').versions.flatMap((/** @type {any} */ v) => v.noms.map((/** @type {any} */ p) => p.nom));
+  assert.deepEqual(noms.sort(), ['1', '2', '3', 'Suivante']);
+});
+
+/** Les rangées d'une ligne de composant, une par version. @param {string} h */
+const rangees = (h) => h.split('<div class="rangee">').slice(1);
+
+/**
+ * Douze liens d'une version à eux (la classe `lien-essai`), de même apparence, aux textes différents, ajoutés au
+ * relevé ; `o` les change. Rend leur rangée.
+ * @param {(i: number) => object} [o]
+ */
+const avecLiens = (o = () => ({})) => {
+  const modele = releve.lignes.find((/** @type {any} */ x) => x.sorte === 'role' && x.role === 'link' && (!x.affichage || x.affichage.etat === 'vue'));
+  assert.ok(modele, 'un lien modèle');
+  const plus = Array.from({ length: 12 }, (_, i) => ({ ...modele, index: 900 + i, id: `p1-e${900 + i}`, classes: ['lien-essai'], piece: undefined, nom: `Groupe ${String.fromCharCode(65 + i)}`, chemin: `${modele.chemin}>x:${i + 1}`, ...o(i) }));
   const c = construireConstat({ ...releve, lignes: [...releve.lignes, ...plus], captures: [...releve.captures, ...plus.map((x) => x.id)] });
-  const b = c.types.find((t) => t.nom === 'bouton avec texte');
-  assert.equal(b?.pieces.length, 24);
-  // Les plus employées d'abord, puis dans l'ordre de la page : les trente, vues une fois chacune, sont au bout.
-  assert.deepEqual(b?.piecesEnPlus, { pieces: avant.length + 30 - 24, fois: avant.length + 30 - 24 });
-  assert.match(ligneDeComposant(ligneDette(c, 'Button'), '/captures'), /et \d+ autres pièces/);
+  const t = c.types.find((x) => x.versions.some((v) => v.nomCode === 'lien-essai'));
+  assert.ok(t, 'le type des liens ajoutés');
+  const d = detteDe({ constat: c, audit: null }).composants.types.find((x) => x.nom.toLowerCase() === t.nom);
+  assert.ok(d, 'sa ligne');
+  const r = rangees(ligneDeComposant(d, '/captures')).find((x) => x.includes('<strong>lien-essai</strong>'));
+  assert.ok(r, 'la rangée lien-essai');
+  return /** @type {string} */ (r);
+};
+
+test('CL15 une rangée par version : son nom, son compte, « sans aucun style » en clair, puis ses images', () => {
+  for (const t of detteDe({ constat, audit: null }).composants.types) {
+    const r = rangees(ligneDeComposant(t, '/captures'));
+    assert.equal(r.length, t.versions.length, t.affiche);
+    t.versions.forEach((v, i) => {
+      const [tete, reste] = [r[i].slice(0, r[i].indexOf('</p>')), r[i].slice(r[i].indexOf('</p>'))];
+      assert.match(tete, new RegExp(`^<p class="titre-version"><strong>${v.nom}</strong> ${v.fois} emplois?`), `${t.affiche}, ${v.nom}`);
+      assert.equal(/sans aucun style/.test(tete), v.sansStyle, `${t.affiche}, ${v.nom} : sans style`);
+      // Ses images viennent après son titre, dans la rangée.
+      assert.ok(/<img |class="sans-image"/.test(reste), `${t.affiche}, ${v.nom} : une image`);
+    });
+  }
+  const p = rangees(ligneDeComposant(ligneDette(constat, 'Pagination'), '/captures'));
+  assert.match(p.join(''), /<strong>a<\/strong> 3 emplois, sans aucun style/);
+});
+
+test('CL16 une image par apparence, pas par texte ; au-delà de 4 apparences, le reste est compté', () => {
+  const r = avecLiens();
+  assert.equal(r.match(/<img /g)?.length, 1, 'douze textes, une apparence : une image');
+  // Six apparences : quatre images, puis le reste compté.
+  const six = avecLiens((i) => ({ mesures: { ...releve.lignes.find((/** @type {any} */ x) => x.role === 'link').mesures, graisse: 100 * (1 + (i % 6)) } }));
+  assert.equal(six.match(/<img /g)?.length, 4);
+  assert.match(six, /et 2 autres apparences, 4 emplois/);
+});
+
+test('CL17 les pièces en texte, sous les images : les plus employées d’abord, 6 au plus, puis « et n autres »', () => {
+  // Le dernier groupe ajouté, vu trois fois, passe devant.
+  const r = avecLiens((i) => (i >= 9 ? { nom: 'Groupe L' } : {}));
+  const noms = r.slice(r.lastIndexOf('<img')).match(/<p class="noms">([^<]*)<\/p>/)?.[1];
+  assert.ok(noms, 'les noms, après les images');
+  assert.match(noms, /^Groupe L, /);
+  assert.equal(noms.replace(/ et \d+ autres?$/, '').split(', ').length, 6);
+  assert.match(noms, / et \d+ autres$/);
+  // Un nom long est coupé, l'image reste.
+  const long = avecLiens((i) => (i === 0 ? { nom: 'Le réseau des anciens élèves de toutes les grandes écoles de France' } : {}));
+  assert.match(long, /Le réseau des anciens élèves de toutes l…/);
+});
+
+test('CL18 les pièces présentes sur toutes les pages sont dites, non comptées', () => {
+  const v = { nomCode: 'btn', origineCle: 'equipe', fois: 1, capture: 'captures/p1-e1.png', apparences: [] };
+  /** @param {number} elements */
+  const note = (elements) => detteDe({ constat: { types: [{ nom: 'bouton à icône seule', fois: 1, versions: [v], gabarit: { elements, versions: [] } }] }, audit: null }).composants.types[0].note;
+  assert.equal(note(3), '1 version pour 1 emploi, et 3 sur toutes les pages, non comptées');
+  assert.equal(note(1), '1 version pour 1 emploi, et 1 sur toutes les pages, non comptée');
+  assert.equal(note(0), '1 version pour 1 emploi');
+});
+
+test('CL19 une pièce claire se voit : fond discret du papier, chaque image cernée, par les variables du thème', () => {
+  const h = pageDuParcours(partie({}));
+  assert.match(h, /\.captures \{[^}]*background: var\(--background-subtle\)/);
+  assert.match(h, /\.captures img \{[^}]*outline: var\(--border-width-default\) solid var\(--border-default\)/);
+});
+
+test('CL20 une même échelle : chaque image à sa taille en px CSS, jamais rétrécie à une hauteur fixe', () => {
+  const e = partie({});
+  const d = /** @type {NonNullable<typeof e.dette>} */ (e.dette);
+  const h = pageDuParcours(e);
+  assert.doesNotMatch(h, /\.captures img \{[^}]*max-height/);
+  const imgs = [...h.matchAll(/<img src="[^"]*\/(captures\/p\d-e\d+\.png)"([^>]*)>/g)];
+  assert.ok(imgs.length > 3, 'des images');
+  for (const [, capture, attrs] of imgs) {
+    const t = d.tailles[capture];
+    assert.ok(t, `${capture} : sa taille`);
+    assert.match(attrs, new RegExp(` width="${t[0]}" height="${t[1]}"`), capture);
+  }
+  // La densité de la capture : deux pixels par px CSS, la moitié de l'image.
+  const deux = partie({ densite: 2 });
+  const [c, t] = Object.entries(/** @type {NonNullable<typeof deux.dette>} */ (deux.dette).tailles)[0];
+  assert.deepEqual(t, d.tailles[c].map((x) => Math.round(x / 2)));
+});
+
+test('CL21 la mesure garde une capture par pièce ; le constat ne porte plus la liste des pièces en images', () => {
+  const pris = new Set(releve.captures);
+  const vues = releve.lignes.filter((/** @type {any} */ l) => l.sorte === 'role' && (l.role === 'button' || l.role === 'link') && (!l.affichage || ['vue', 'a-confirmer'].includes(l.affichage.etat)));
+  const cle = (/** @type {any} */ l) => JSON.stringify([(l.nom ?? '').trim(), l.mesures]);
+  const photographiees = new Set(vues.filter((l) => pris.has(l.id)).map(cle));
+  for (const l of vues) assert.ok(photographiees.has(cle(l)), `« ${l.nom} » sans capture`);
+  for (const t of constat.types) assert.ok(!('pieces' in t) && !('piecesEnPlus' in t), t.nom);
 });
 
 test('CL8 une version n’est jamais sans image, même née d’un classement', () => {
@@ -210,15 +318,16 @@ const visible = (html) => html.replace(/<style>.*?<\/style>/s, '').replace(/<[^>
 /**
  * L'état de la partie de la dette, avec des groupes à classer (ou aucun : le constat tel quel) et une mesure finie
  * il y a `depuis` millisecondes (ou aucune fin lue : pas de fichier d'avancement).
- * @param {{ aClasser?: string[], depuis?: number }} o
+ * @param {{ aClasser?: string[], depuis?: number, densite?: number }} o  densite : celle des captures, dite au constat
  */
-const partie = ({ aClasser, depuis }) => {
+const partie = ({ aClasser, depuis, densite }) => {
   const d = realpathSync(mkdtempSync(join(tmpdir(), 'ds-lab-attente-')));
   cpSync(join(ROOT, 'fixtures', 'parcours', 'constat'), d, { recursive: true });
-  if (aClasser) {
+  if (aClasser || densite) {
     const fc = join(d, 'sorties/composants/orbe/127.0.0.1_4173/2026-11-24T1330/constat.json');
     const c = JSON.parse(readFileSync(fc, 'utf8'));
-    c.classement = { lu: false, aClasser };
+    if (aClasser) c.classement = { lu: false, aClasser };
+    if (densite) c.densite = densite;
     writeFileSync(fc, JSON.stringify(c));
   }
   if (depuis !== undefined) {

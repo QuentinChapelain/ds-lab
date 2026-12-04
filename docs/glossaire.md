@@ -42,6 +42,7 @@
 | Version d'un composant | Une façon dont un type d'élément est codé : un type, une origine, un nom (`bouton avec texte / Vuetify / v-btn`) ; ses apparences sont ses jeux de mesures distincts (D46) |
 | Signature | Une classe qui dit qu'une pièce vient d'un framework, dans une table de données (`config/signatures/`) |
 | Gabarit | Un élément présent à l'identique sur toutes les pages vues : montré une fois, hors des chiffres |
+| Apparence | Dans une version, un jeu de mesures de la pièce (hauteur, arrondis, bordures, marges intérieures, taille et graisse du texte), jamais les pixels de son image : deux pièces de mêmes mesures, aux textes ou aux photos différents, ont la même apparence (D110) |
 | Bloc non identifié | Un bloc répété, sans rôle ni signature, que l'outil ne sait pas nommer ; le designer le laisse ou le rattache à un type |
 | Classement | Ce que l'IA du chat dit des boutons et des liens que les règles ne savent pas distinguer (une pagination, un filtre), un composant de la table des noms ou « je ne reconnais pas », avec son motif ; l'humain le corrige, et sa correction gagne (D110) |
 | Voisinage | Ce qui entoure un bouton ou un lien dans la page : son conteneur et le nom de ses voisins, relevés pour qui le classe (D110) |

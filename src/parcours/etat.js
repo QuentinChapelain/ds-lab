@@ -110,9 +110,9 @@ function pagesValidees(sorties) {
  *   l'écart (D105) ; les changements du dernier contrôle ; les types de composants relevés, ceux qui ont des versions
  * @typedef {{ versions: number | null, valeurs: number | null, decisions: number | null, enAttente: number | null, reportes: number }} Chiffres  ce que citent les faits du moment
  * @typedef {import('./dette.js').Dette & { site: Site, pages: string[], valeursHref: string | null, composantsHref: string, captures: string,
- *   autres: { id: string, nom: string, href: string }[], rechargee: boolean }} Dette  la dette du premier site mesuré, au moment de la dette ;
+ *   autres: { id: string, nom: string, href: string }[], rechargee: boolean, tailles: Record<string, [number, number]> }} Dette  la dette du premier site mesuré, au moment de la dette ;
  *   rechargee : l'écran se recharge seul, des groupes n'étant pas encore classés, la mesure finie depuis moins
- *   d'ATTENTE_DU_CLASSEMENT (D110)
+ *   d'ATTENTE_DU_CLASSEMENT (D110) ; tailles : la taille affichée de chaque image, en px CSS, par son chemin
  * @typedef {{ produit: string, sites: Site[], sousTitre: string | null, unSite: boolean, etapes: Etape[], temps: { nom: string, etat: EtatEtape, etapes: CleEtape[] }[],
  *   courante: Etape, moment: 'pages' | 'mesure' | 'dette' | 'marque' | 'jetons' | 'fondations' | 'composants' | 'avant-apres' | 'ecran' | 'sans-ecran' | 'remise', dette: Dette | null,
  *   marque: { site: Site, lecture: import('./marque.js').Lecture, choix: import('./marque.js').Choix, apercu: import('./marque.js').Apercu, planche: string | null } | null, ecran: (Ecran & { etape: CleEtape, precedente: boolean }) | null,
@@ -582,11 +582,19 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null, mainte
     // après la fin de la mesure ; sans fin lue, il reste immobile (D110).
     const av = join(sorties, AVANCEMENT);
     const rechargee = d.composants.aClasser.length > 0 && existsSync(av) && maintenant - statSync(av).mtimeMs < ATTENTE_DU_CLASSEMENT;
+    // Une même échelle pour toutes les images : leur taille en px CSS, les pixels de la capture divisés par sa densité.
+    const densite = premierEcran.constat.densite ?? 1;
+    /** @type {Record<string, [number, number]>} */
+    const tailles = {};
+    for (const v of d.composants.types.flatMap((t) => t.versions))
+      for (const c of [...v.images.map((x) => x.capture), ...(v.capture ? [v.capture] : [])])
+        if (!tailles[c] && existsSync(join(dossier, c))) tailles[c] = /** @type {[number, number]} */ (taillePng(join(dossier, c)).map((x) => Math.round(x / densite)));
     return {
       site: s,
       pages: s.pages.map((p) => s.noms[p] ?? p),
       ...d,
       rechargee,
+      tailles,
       valeursHref: rapport && existsSync(rapport) ? href(rapport) : null,
       composantsHref: href(/** @type {string} */ (premierEcran.html)),
       captures: href(dossier),

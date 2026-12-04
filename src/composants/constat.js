@@ -44,7 +44,8 @@ import { appliquerClassement, classementDuType, groupesAClasser } from './classe
  * @property {boolean} rattache
  * @property {string | null} capture
  * @property {string} [imageTombee]  pourquoi l'image de la première occurrence n'a pas pu être prise (D104)
- * @property {VueApparence[]} apparences
+ * @property {VueApparence[]} apparences  une par jeu de mesures (src/composants/pieces.js), avec l'image d'une de ses pièces
+ * @property {{ nom: string, fois: number }[]} noms  les noms de ses pièces, les plus employés d'abord
  * @property {{ classes: string[], endroit: string, selecteur: string, extrait: string }} code  première occurrence
  * @property {string[]} defauts   défauts d'accessibilité de base, en mots simples (D47)
  * @property {string | null} mention  « la plus répandue », « à égalité », ou rien (type à une version)
@@ -69,9 +70,6 @@ const actionnable = (l) => l.sorte === 'role' && (l.role === 'button' || l.role 
 /** Deux pièces pareilles à l'œil : même texte, même apparence (D110). @param {import('./pieces.js').Ligne} l */
 const vueDe = (l) => JSON.stringify([(l.nom ?? '').trim(), apparenceDe(l.mesures)]);
 
-/** Au plus tant de pièces montrées sur la ligne d'un groupe ; les autres sont comptées. */
-const PIECES_MONTREES = 24;
-
 /**
  * Vue d'une version, ou d'un bloc : première occurrence, apparences dans l'ordre où elles paraissent, pages.
  * @param {{ id: string, page: number, apparence: string, mesures: import('../browser/composants.js').Mesures, ligne: import('./pieces.js').Ligne }[]} occ
@@ -86,13 +84,25 @@ function vue(occ, releve, captures, images = new Map()) {
   const pareille = montree ? null : (occ.filter((o) => actionnable(o.ligne)).map((o) => images.get(vueDe(o.ligne))).find(Boolean) ?? null);
   /** @type {Map<string, VueApparence>} */
   const apparences = new Map();
+  /** @type {Map<string, { nom: string, fois: number }>} */
+  const noms = new Map();
   for (const o of occ) {
+    // L'image d'une apparence : sa première pièce photographiée, sinon une pièce pareille à l'œil (D110).
+    const image = chemin(o.id, captures) ?? (actionnable(o.ligne) ? (images.get(vueDe(o.ligne)) ?? null) : null);
     const a = apparences.get(o.apparence);
-    if (a) a.fois++;
-    else apparences.set(o.apparence, { fois: 1, mesures: o.mesures, capture: chemin(o.id, captures) });
+    if (a) {
+      a.fois++;
+      a.capture ??= image;
+    } else apparences.set(o.apparence, { fois: 1, mesures: o.mesures, capture: image });
+    const nom = (o.ligne.nom ?? '').trim();
+    const n = noms.get(nom);
+    if (n) n.fois++;
+    else noms.set(nom, { nom, fois: 1 });
   }
   return {
     fois: occ.length,
+    // Les noms de ses pièces, les plus employés d'abord, puis dans l'ordre du relevé : ce que l'écran écrit sous ses images.
+    noms: [...noms.values()].map((n, i) => ({ n, i })).sort((a, b) => b.n.fois - a.n.fois || a.i - b.i).map((x) => x.n),
     pages: [...new Set(occ.map((o) => o.page))].sort((a, b) => a - b).map((p) => releve.pages[p].nom),
     capture: montree ? chemin(montree.id, captures) : pareille,
     ...imageTombee(premiere.id, releve),
@@ -115,25 +125,6 @@ function versionsDe(occ, releve, captures, images) {
     .sort((a, b) => b.fois - a.fois || a.nom.localeCompare(b.nom, 'fr'));
   const diffs = differences(vs);
   return vs.map((v, i) => ({ ...v, mention: mention(vs, i), differences: diffs[i] }));
-}
-
-/**
- * Les boutons et les liens d'un type, une fois par pièce pareille à l'œil : son nom, ses emplois, son image ; les plus
- * employés d'abord, puis dans l'ordre du relevé (D110).
- * @param {import('./pieces.js').Occurrence[]} occ @param {Map<string, string>} images
- * @returns {{ nom: string, fois: number, capture: string | null }[]}
- */
-function piecesDe(occ, images) {
-  /** @type {Map<string, { nom: string, fois: number, capture: string | null }>} */
-  const m = new Map();
-  for (const o of occ) {
-    if (!actionnable(o.ligne)) continue;
-    const k = vueDe(o.ligne);
-    const p = m.get(k);
-    if (p) p.fois++;
-    else m.set(k, { nom: (o.nom ?? '').trim(), fois: 1, capture: images.get(k) ?? null });
-  }
-  return [...m.values()].map((p, i) => ({ p, i })).sort((a, b) => b.p.fois - a.p.fois || a.i - b.i).map((x) => x.p);
 }
 
 /** Ordre du relevé : page, puis rang. @param {{ page: number, ligne: { index: number } }} a @param {{ page: number, ligne: { index: number } }} b */
@@ -209,7 +200,6 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
   const types = [...parType]
     .map(([nom, t]) => {
       const versions = versionsDe(t.comptes, releve, captures, images);
-      const pieces = piecesDe(t.comptes, images);
       const plusGrand = versions.length ? versions[0].fois : 0;
       const g = garder.get(nom);
       const garde = g && versions.some((v) => v.nom === g) ? g : null;
@@ -218,9 +208,6 @@ export function construireConstat(releve, decisions = { garder: [], blocs: [] },
         fois: t.comptes.length,
         sourceUnique: { x: plusGrand, y: t.comptes.length, plusRepandues: versions.filter((v) => v.fois === plusGrand).map((v) => v.nom) },
         versions,
-        // Chaque bouton ou lien pareil à l'œil, une image chacun, les plus employés d'abord ; au-delà, compté (D110).
-        pieces: pieces.slice(0, PIECES_MONTREES),
-        piecesEnPlus: { pieces: Math.max(0, pieces.length - PIECES_MONTREES), fois: pieces.slice(PIECES_MONTREES).reduce((n, p) => n + p.fois, 0) },
         gabarit: { elements: t.gabarit.length, versions: versionsDe(t.gabarit, releve, captures, images).map((v) => ({ ...v, pages: vues.map((p) => p.nom) })) },
         garder: garde,
         ...aFaireDuType({ fois: t.comptes.length, versions, garder: garde }),
