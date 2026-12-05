@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Orbe Café — nos cafés</title>
+  <style>
+    body { margin: 0; font: 16px/1.5 sans-serif; color: #222222; background: #ffffff; }
+    header { display: flex; align-items: center; gap: 32px; padding: 16px 24px; border-bottom: 1px solid #d9d9d9; }
+    .nom { font-size: 20px; font-weight: 700; }
+    nav { display: flex; gap: 16px; }
+    nav a { color: #222222; font-size: 14px; text-decoration: none; }
+    main { display: flex; flex-direction: column; align-items: flex-start; gap: 24px; padding: 24px; width: 720px; }
+    h1 { margin: 0; font-size: 32px; line-height: 40px; }
+    p { margin: 0; }
+    small { color: #666666; font-size: 14px; }
+    label { display: flex; flex-direction: column; gap: 4px; }
+    .champ, .liste { box-sizing: border-box; height: 40px; padding: 0 12px; border: 1px solid #8a8a8a; border-radius: 4px; background: #ffffff; color: #222222; font: 16px sans-serif; }
+    .case { padding: 4px 8px; border: 1px solid #8a8a8a; border-radius: 4px; }
+    .actions { display: flex; gap: 16px; }
+    .plein, .contour, .nu { padding: 8px 16px; border: 0; border-radius: 4px; font: 600 16px sans-serif; }
+    .plein { background: #1a56c4; color: #ffffff; }
+    .contour { border: 1px solid #222222; background: #ffffff; color: #222222; }
+    .nu { background: none; color: #1a56c4; }
+    .cartes { display: flex; gap: 16px; }
+    .carte { display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; width: 240px; padding: 16px; border: 1px solid #dddddd; border-radius: 8px; background: #ffffff; color: #222222; text-decoration: none; }
+    .carte--doree { border: 0; background: #f6e7c8; }
+    .carte h3 { margin: 0; font-size: 18px; }
+    .badge { align-self: flex-start; padding: 0 8px; border-radius: 4px; background: #b0182a; color: #ffffff; font-size: 12px; }
+    .liens { display: flex; gap: 16px; }
+    .lien { color: #1a56c4; text-decoration: none; }
+    .lien--gris { color: #888888; }
+    .encart { padding: 16px; background: #cfe3ff; }
+    .note { padding: 16px; background: #e6e6e6; }
+    .filet { width: 100%; border-top: 1px solid #e0e0e0; }
+    footer { padding: 24px; background: #222222; color: #ffffff; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="nom">Orbe Café</span>
+    <nav aria-label="Principale"><a href="une.html">Cafés</a><a href="deux.html">Boutiques</a></nav>
+  </header>
+  <main>
+    <h1>Nos cafés</h1>
+    <p>Torréfiés chaque semaine à Lyon. <small>Livraison offerte dès 30 €.</small></p>
+    <label>Nom <input class="champ" type="text" value="Camille"></label>
+    <label>Ville <select class="liste"><option>Lyon</option><option>Grenoble</option></select></label>
+    <div class="case" role="checkbox" aria-checked="false" tabindex="0">Recevoir la lettre</div>
+    <div class="actions">
+      <button class="plein" type="button">Commander</button>
+      <button class="contour" type="button">Comparer</button>
+      <button class="nu" type="button">Plus tard</button>
+    </div>
+    <div class="cartes">
+      <a class="carte" href="#espresso"><h3>Espresso</h3><span>Court et serré.</span><small>2,50 €</small><span class="badge">Nouveau</span></a>
+      <a class="carte carte--doree" href="#filtre"><h3>Filtre du jour</h3><span>Une origine chaque matin.</span></a>
+    </div>
+    <div class="liens">
+      <a class="lien" href="#carte">Voir la carte</a>
+      <a class="lien lien--gris" href="#mentions">Mentions légales</a>
+    </div>
+    <div class="encart"><p>Offre de bienvenue</p></div>
+    <div class="note"><p>Fermé le lundi.</p></div>
+    <div class="filet"></div>
+  </main>
+  <footer><p>Orbe Café, torréfacteur à Lyon</p></footer>
+</body>
+</html>

@@ -312,6 +312,8 @@ function releverDansLaPage({ pieces, roles }) {
   const out = [];
   /** @type {Element[]} */
   const cibles = [];
+  /** @type {Element[]} */
+  const racinesDesLignes = [];
   /** @type {Set<Element>} */
   const racines = new Set();
   /** Rang dans le relevé de chaque élément d'un rôle relevé. @type {Map<Element, number>} */
@@ -374,6 +376,7 @@ function releverDansLaPage({ pieces, roles }) {
     });
     const cible = label && racine === el && label.contains(el) ? label : racine;
     cibles.push(cible);
+    racinesDesLignes.push(racine);
     rangDe.set(el, out.length - 1);
     // Une pièce dans une commande relevée (le champ d'une liste déroulante) se fond dans cette commande (D109).
     let dans = /** @type {number | undefined} */ (undefined);
@@ -408,6 +411,7 @@ function releverDansLaPage({ pieces, roles }) {
       extrait: extrait(el),
     });
     cibles.push(el);
+    racinesDesLignes.push(el);
     aRegarder.push({ index: out.length - 1, el, cible: el, cibles: [el] });
   }
   // Blocs : une classe et une surface visible, hors de toute pièce ; chacun dit les blocs qui le contiennent.
@@ -434,8 +438,11 @@ function releverDansLaPage({ pieces, roles }) {
       ancetres,
     });
     cibles.push(el);
+    racinesDesLignes.push(el);
   }
   w.__dsCibles = cibles;
+  // La racine de chaque ligne, à côté de sa cible : le champ, et non le label qu'on photographie (D112).
+  w.__dsRacines = racinesDesLignes;
   // L'empreinte d'un élément : sa balise ouvrante, tout son texte, sa taille ; un élément retrouvé par son chemin n'est
   // photographié que s'il a la même (D104).
   w.__dsEmpreinte = (/** @type {Element} */ el) => {

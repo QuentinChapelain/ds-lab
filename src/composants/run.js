@@ -6,13 +6,14 @@
  * Une page qui ne se charge pas (panne, statut HTTP d'erreur) n'est pas relevée ; le constat est écrit sans elle et la
  * commande sort en 2. Aucune page relevée : rien n'est écrit.
  */
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { resolveAddresses, groupByHost } from '../lib/addresses.js';
 import { lireJson } from '../lib/fichiers.js';
 import { gotoAndSettle, DEFAULT_WAIT_MS } from '../browser/navigate.js';
 import { lancerChromium } from '../browser/lancement.js';
 import { releverPieces, capturer } from '../browser/composants.js';
+import { releverElements } from '../browser/elements.js';
 import { direRefusees, nouveauContexte } from '../browser/copie.js';
 import { pageName } from '../verify/reference.js';
 import { stampOf, freeOutputDir } from '../report/json.js';
@@ -21,6 +22,7 @@ import { construireConstat, aCapturer } from './constat.js';
 import { lireDecisions } from './decisions.js';
 import { lireClassement } from './classement.js';
 import { idDe, nommerFondues } from './pieces.js';
+import { rolesDuReleve } from '../roles/roles.js';
 
 /** Densité des captures : pixels de l'image par px CSS. */
 const DENSITE = 2;
@@ -83,6 +85,8 @@ export async function runComposants(opts) {
   const pages = [];
   /** @type {import('./pieces.js').Ligne[]} */
   const lignes = [];
+  /** @type {import('../roles/roles.js').Element[]} */
+  const elements = [];
   /** @type {Map<string, Buffer>} */
   const images = new Map();
   const browser = await lancerChromium();
@@ -99,6 +103,11 @@ export async function runComposants(opts) {
         if (typeof nav.status === 'number' && nav.status >= 400) throw new Error(`statut HTTP ${nav.status}`);
         const releve = await releverPieces(page, { pieces });
         lignes.push(...nommerFondues(releve.map((r) => ({ ...r, page: i, id: idDe(i, r.index) }))));
+        // Les éléments qui portent une chose à décider (D112), dans le même onglet, reliés à leurs pièces.
+        const rangs = (/** @type {boolean} */ blocs) => releve.filter((r) => (r.sorte === 'bloc') === blocs).map((r) => r.index);
+        const id = (/** @type {number | null} */ n) => (n === null ? null : idDe(i, n));
+        for (const e of await releverElements(page, { pieces: rangs(false), blocs: rangs(true) }))
+          elements.push({ ...e, page: i, piece: id(e.piece), racine: id(e.racine), bloc: id(e.bloc) });
         pages.push({ adresse: url, nom, statut: nav.status });
         onglets.set(i, page);
         log(`${url} : ${releve.length} lignes de relevé (pièces et blocs)`);
@@ -120,6 +129,7 @@ export async function runComposants(opts) {
       frameworks: tables.map((t) => ({ nom: t.framework, version: t.version })),
       pages,
       lignes,
+      elements,
       captures: [],
       capturesRetrouvees: [],
       capturesTombees: [],
@@ -142,11 +152,21 @@ export async function runComposants(opts) {
     direRefusees(context, log);
     const constat = construireConstat(brut, decisions, { nom: opts.nom, classement });
     const dir = await freeOutputDir(outRoot, hotes[0], stampOf(now));
-    const fichiers = await ecrireConstat(dir, brut, constat, images);
+    const fichiers = [...(await ecrireConstat(dir, brut, constat, images)), await ecrireRoles(dir, rolesDuReleve(brut, { classement }))];
     return { dir, fichiers, constat, tombees: pages.filter((p) => p.erreur).map((p) => `${p.adresse} (${p.erreur})`), imagesTombees: tombees.length };
   } finally {
     await browser.close();
   }
+}
+
+/**
+ * Les rôles d'office d'une mesure (D112), à côté du constat : roles.json.
+ * @param {string} dir @param {import('../roles/roles.js').Roles} roles
+ */
+async function ecrireRoles(dir, roles) {
+  const f = join(dir, 'roles.json');
+  await writeFile(f, `${JSON.stringify(roles, null, 2)}\n`);
+  return f;
 }
 
 /**
@@ -171,6 +191,6 @@ export async function recalculer({ releve, decisions, classement, nom, outRoot =
   }
   const constat = construireConstat(brut, d, { nom, classement: classement ? lireClassement(classement) : undefined });
   const dir = await freeOutputDir(outRoot, new URL(brut.site).host, stampOf(now));
-  const fichiers = await ecrireConstat(dir, brut, constat, images);
+  const fichiers = [...(await ecrireConstat(dir, brut, constat, images)), await ecrireRoles(dir, rolesDuReleve(brut, { classement: classement ? lireClassement(classement) : undefined }))];
   return { dir, fichiers, constat, tombees: brut.pages.filter((p) => p.erreur).map((p) => `${p.adresse} (${p.erreur})`), imagesTombees: brut.capturesTombees?.length ?? 0 };
 }

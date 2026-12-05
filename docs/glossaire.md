@@ -44,6 +44,8 @@
 | Gabarit | Un élément présent à l'identique sur toutes les pages vues : montré une fois, hors des chiffres |
 | Apparence | Dans une version, un jeu de mesures de la pièce (hauteur, arrondis, bordures, marges intérieures, taille et graisse du texte), jamais les pixels de son image : deux pièces de mêmes mesures, aux textes ou aux photos différents, ont la même apparence (D110) |
 | Bloc non identifié | Un bloc répété, sans rôle ni signature, que l'outil ne sait pas nommer ; le designer le laisse ou le rattache à un type |
+| Chose à décider | Ce qui attend un rôle sur une page : un emploi avec ses paramètres (la paire texte sur fond d'un titre de niveau 1 dans le contenu, le fond d'un bouton plein), jamais une valeur seule (D112) |
+| Rôle d'office | Le rôle qu'une chose reçoit sans qu'on le demande : par son composant, ou par une règle hors composant ; « proposé », un rôle probable à confirmer ; « à toi », rien à proposer (D112) |
 | Classement | Ce que l'IA du chat dit des boutons et des liens que les règles ne savent pas distinguer (une pagination, un filtre), un composant de la table des noms ou « je ne reconnais pas », avec son motif ; l'humain le corrige, et sa correction gagne (D110) |
 | Voisinage | Ce qui entoure un bouton ou un lien dans la page : son conteneur et le nom de ses voisins, relevés pour qui le classe (D110) |
 | Pages en désordre | Pages fictives écrites avec des défauts connus (`fixtures/marque-demo/desordre/`) |

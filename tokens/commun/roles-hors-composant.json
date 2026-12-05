@@ -1,0 +1,24 @@
+{
+  "$description": "Les règles qui donnent un rôle d'office à ce qui n'est dans aucun composant. Une règle par ligne ; ses seuils sont écrits ici, proposés : posés sans norme, ils se changent sans toucher au code. Ce qu'aucune règle ne tranche va à l'humain.",
+  "seuils": {
+    "sansTeinte": { "valeur": 0.03, "statut": "proposé", "raison": "chroma OKLab sous laquelle une couleur se lit grise" },
+    "clair": { "valeur": 0.9, "statut": "proposé", "raison": "clarté OKLab à partir de laquelle un fond sans teinte est clair" },
+    "fonce": { "valeur": 0.45, "statut": "proposé", "raison": "clarté OKLab sous laquelle un fond sans teinte est foncé" },
+    "texteClair": { "valeur": 0.8, "statut": "proposé", "raison": "clarté OKLab à partir de laquelle un texte sans teinte est clair" },
+    "texteFort": { "valeur": 7, "statut": "proposé", "raison": "rapport de contraste à partir duquel un texte est le texte par défaut" },
+    "texteLisible": { "valeur": 4.5, "statut": "proposé", "raison": "rapport de contraste du texte courant (WCAG 1.4.3), sous lequel aucune règle ne tranche" },
+    "corpsLarge": { "valeur": 18, "statut": "proposé", "raison": "taille en px à partir de laquelle un texte courant est grand" },
+    "corpsMoyen": { "valeur": 15, "statut": "proposé", "raison": "taille en px à partir de laquelle un texte courant est moyen" },
+    "corpsPetit": { "valeur": 13, "statut": "proposé", "raison": "taille en px à partir de laquelle un texte courant est petit ; en dessous, texte d'aide" }
+  },
+  "regles": [
+    { "id": "RG1", "regle": "Un titre de niveau 1 à 4 prend le style de titre du même niveau", "roles": ["typography.heading.1", "typography.heading.2", "typography.heading.3", "typography.heading.4"] },
+    { "id": "RG2", "regle": "Un texte courant prend le style du corps par sa taille : grand, moyen, petit, puis le texte d'aide", "roles": ["typography.body.large", "typography.body.medium", "typography.body.small", "typography.supporting-text"] },
+    { "id": "RG3", "regle": "Un libellé (label, legend) prend le style du libellé", "roles": ["typography.label"] },
+    { "id": "RG4", "regle": "Un texte d'appoint (small, time, figcaption, caption) prend le style du texte d'aide", "roles": ["typography.supporting-text"] },
+    { "id": "RG5", "regle": "Un texte sans teinte sur un fond clair sans teinte prend le texte par défaut s'il est fort, le texte secondaire s'il est lisible ; en dessous, aucune règle", "roles": ["text.default", "text.secondary"] },
+    { "id": "RG6", "regle": "Un texte clair sans teinte sur un fond foncé sans teinte, lisible, prend le texte sur fond inversé", "roles": ["text.on-inverse"] },
+    { "id": "RG7", "regle": "Un aplat sans teinte prend le fond discret s'il est clair, le fond inversé s'il est foncé", "roles": ["background.subtle", "background.inverse"] },
+    { "id": "RG8", "regle": "Une bordure sans teinte prend la bordure discrète sur un ou deux côtés (un séparateur), la bordure par défaut sur trois ou quatre (un contour)", "roles": ["border.subtle", "border.default"] }
+  ]
+}

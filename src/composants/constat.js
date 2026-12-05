@@ -28,6 +28,8 @@ import { ecrituresDe, lienNu, nommer, regrouper, sansGlyphes } from './versions.
  * @property {{ nom: string, version: string }[]} frameworks  tables de signatures données
  * @property {{ adresse: string, nom: string, statut: number | null, erreur?: string }[]} pages  pages demandées
  * @property {import('./pieces.js').Ligne[]} lignes  dans l'ordre des pages, puis du relevé
+ * @property {import('../roles/roles.js').Element[]} [elements]  les éléments qui portent une chose à décider (D112) ;
+ *   absents d'un relevé d'avant
  * @property {string[]} captures  identifiants des lignes capturées (captures/<id>.png)
  * @property {string[]} [capturesRetrouvees]  lignes capturées sur un élément que la page avait remplacé, retrouvé par son
  *   chemin et son empreinte (D104)

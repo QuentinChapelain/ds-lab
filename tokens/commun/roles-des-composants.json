@@ -1,0 +1,113 @@
+{
+  "$description": "Les rôles qu'une pièce reçoit de son composant. Chaque composant nomme les types du constat qu'il couvre et sa lecture (bouton, carte, champ, lien, simple), qui dit comment l'outil choisit la partie : la variante d'un bouton par sa forme, la partie d'une carte par son texte, un lien par sa teinte ou son menu. Une partie donne ses rôles (fond, texte, bordure, style) et sa source : « composant », attribué d'office ; « proposé », un rôle probable à confirmer. Une partie absente de la table va à l'humain. D'office seulement quand la fiche du composant existe et que la forme ne laisse aucun doute.",
+  "composants": {
+    "Button": {
+      "types": ["bouton avec texte", "bouton avec texte et icône", "bouton à menu"],
+      "fiche": "docs/composants/button.md",
+      "lecture": "bouton",
+      "parties": {
+        "plein": { "fond": "background.interactive.strong", "texte": "text.on-interactive", "source": "proposé", "raison": "variante lue de la forme : un plein n'est pas toujours l'action principale" },
+        "contour": { "fond": "background.surface", "texte": "text.default", "bordure": "border.strong", "source": "proposé", "raison": "variante lue de la forme : un contour n'est pas toujours l'action secondaire" },
+        "nu": { "texte": "text.interactive", "source": "composant", "raison": "variante sans fond ni bordure de la fiche" },
+        "libellé": { "style": "typography.label", "source": "composant", "raison": "le texte d'un bouton, par la fiche" }
+      }
+    },
+    "IconButton": {
+      "types": ["bouton à icône seule"],
+      "fiche": "docs/composants/icon-button.md",
+      "lecture": "bouton",
+      "parties": {
+        "plein": { "fond": "background.interactive.strong", "texte": "text.on-interactive", "source": "proposé", "raison": "variante lue de la forme, comme le bouton" },
+        "contour": { "fond": "background.surface", "texte": "text.default", "bordure": "border.strong", "source": "proposé", "raison": "variante lue de la forme, comme le bouton" },
+        "nu": { "texte": "text.interactive", "source": "composant", "raison": "variante sans fond ni bordure de la fiche" }
+      }
+    },
+    "CardLink": {
+      "types": ["carte cliquable"],
+      "fiche": "docs/composants/card.md",
+      "lecture": "carte",
+      "parties": {
+        "surface": { "fond": "background.surface", "bordure": "border.default", "source": "composant", "raison": "une carte blanche ou presque, par la fiche" },
+        "surface colorée": { "fond": "background.surface", "bordure": "border.default", "source": "proposé", "raison": "une carte colorée : la fiche la rend blanche, à confirmer" },
+        "titre": { "texte": "text.default", "style": "typography.heading.3", "source": "composant", "raison": "le titre d'une carte, par la fiche" },
+        "texte": { "texte": "text.default", "style": "typography.body.medium", "source": "composant", "raison": "le texte d'une carte, par la fiche" },
+        "appoint": { "texte": "text.secondary", "style": "typography.body.small", "source": "composant", "raison": "le texte d'appoint d'une carte, par la fiche" }
+      }
+    },
+    "TextField": {
+      "types": ["champ de texte"],
+      "fiche": "docs/composants/text-input.md",
+      "lecture": "champ",
+      "parties": {
+        "champ": { "fond": "background.surface", "texte": "text.default", "bordure": "border.strong", "source": "composant", "raison": "le champ, par la fiche" },
+        "saisie": { "style": "typography.body.medium", "source": "composant", "raison": "le texte saisi, par la fiche" }
+      }
+    },
+    "Select": {
+      "types": ["liste déroulante"],
+      "lecture": "champ",
+      "parties": {
+        "champ": { "fond": "background.surface", "texte": "text.default", "bordure": "border.strong", "source": "composant", "raison": "une liste déroulante suit le champ de texte" },
+        "saisie": { "style": "typography.body.medium", "source": "composant", "raison": "une liste déroulante suit le champ de texte" }
+      }
+    },
+    "Link": {
+      "types": ["lien", "lien avec icône"],
+      "lecture": "lien",
+      "parties": {
+        "teinté": { "texte": "text.interactive", "source": "composant", "raison": "un lien teinté prend la couleur de ce qui se clique ; il garde le style du texte voisin" },
+        "sans teinte": { "texte": "text.interactive", "source": "proposé", "raison": "un lien sans teinte : la couleur de ce qui se clique, à confirmer" },
+        "menu": { "texte": "text.default", "source": "proposé", "raison": "un lien de menu se lit comme un libellé ; à confirmer" }
+      }
+    },
+    "NavLink": {
+      "types": ["lien de navigation"],
+      "lecture": "lien",
+      "parties": {
+        "teinté": { "texte": "text.default", "source": "proposé", "raison": "pas de composant de ds-lab ; un lien de menu se lit comme un libellé, à confirmer" },
+        "sans teinte": { "texte": "text.default", "source": "proposé", "raison": "pas de composant de ds-lab ; un lien de menu se lit comme un libellé, à confirmer" },
+        "menu": { "texte": "text.default", "source": "proposé", "raison": "pas de composant de ds-lab ; un lien de menu se lit comme un libellé, à confirmer" }
+      }
+    },
+    "IconLink": {
+      "types": ["lien à icône seule"],
+      "lecture": "lien",
+      "parties": {
+        "teinté": { "texte": "text.interactive", "source": "proposé", "raison": "pas de composant de ds-lab : comme un bouton à icône nu, à confirmer" },
+        "sans teinte": { "texte": "text.interactive", "source": "proposé", "raison": "pas de composant de ds-lab : à confirmer" },
+        "menu": { "texte": "text.default", "source": "proposé", "raison": "un lien de menu se lit comme un libellé ; à confirmer" }
+      }
+    },
+    "Dialog": {
+      "types": ["fenêtre"],
+      "lecture": "simple",
+      "parties": {
+        "surface": { "fond": "background.surface", "bordure": "border.default", "source": "proposé", "raison": "pas de composant de ds-lab : repris de la carte, à confirmer" },
+        "texte": { "texte": "text.default", "style": "typography.body.medium", "source": "proposé", "raison": "pas de composant de ds-lab : repris de la carte, à confirmer" }
+      }
+    },
+    "Checkbox": {
+      "types": ["case à cocher"],
+      "lecture": "simple",
+      "parties": {
+        "surface": { "fond": "background.surface", "bordure": "border.strong", "source": "proposé", "raison": "pas de composant de ds-lab ; une bordure forte repère une case" },
+        "texte": { "texte": "text.default", "style": "typography.body.medium", "source": "proposé", "raison": "pas de composant de ds-lab ; un libellé long, une phrase" }
+      }
+    },
+    "Switch": {
+      "types": ["interrupteur"],
+      "lecture": "simple",
+      "parties": {
+        "surface": { "bordure": "border.strong", "source": "proposé", "raison": "pas de composant de ds-lab" },
+        "texte": { "texte": "text.default", "style": "typography.label", "source": "proposé", "raison": "pas de composant de ds-lab" }
+      }
+    },
+    "Tab": {
+      "types": ["onglet"],
+      "lecture": "simple",
+      "parties": {
+        "texte": { "texte": "text.interactive", "style": "typography.label", "source": "proposé", "raison": "pas de composant de ds-lab" }
+      }
+    }
+  }
+}

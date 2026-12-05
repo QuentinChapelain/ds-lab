@@ -1,0 +1,261 @@
+// @ts-check
+/**
+ * Les rôles d'office (D112) : ce qui attend un rôle sur les pages d'une partie, chose par chose, avec sa source. Sans
+ * navigateur : lu dans le relevé des composants (ses éléments, ses pièces) et dans deux données de la couche commune,
+ * la table des composants (`tokens/commun/roles-des-composants.json`) et les règles hors composant
+ * (`tokens/commun/roles-hors-composant.json`). L'outil n'appelle aucune IA.
+ *   - Une chose est un emploi avec ses paramètres, jamais une valeur seule : la paire texte sur fond, le style d'un
+ *     texte, le fond et la bordure d'une pièce, un aplat, une bordure. Hors composant, l'endroit en fait partie.
+ *   - Deux couleurs à moins de ΔE 5 comptent pour une : la première venue représente les autres.
+ *   - Quatre sources : « composant » et « règle », attribuées d'office ; « proposé », un rôle probable à confirmer ;
+ *     « à toi », rien à proposer.
+ *   - Une pièce prend la partie de son composant par la lecture que la table lui donne : la variante d'un bouton par sa
+ *     forme (plein, contour, nu), la partie d'une carte par son texte, un lien par sa teinte ou son menu.
+ *   - Une chose est comptée sur la première page où elle paraît, dans l'ordre de la mesure.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { contrastRatio, deltaE, toLab } from '../lib/color.js';
+import { comptee, occurrence } from '../composants/pieces.js';
+import { appliquerClassement } from '../composants/classement.js';
+import { COMMUN } from '../tokens/resolver.js';
+
+/** @typedef {'composant' | 'règle' | 'proposé' | 'à toi'} Source */
+/**
+ * @typedef {{ fond?: string, texte?: string, bordure?: string, style?: string, source: 'composant' | 'proposé', raison: string }} Partie
+ * @typedef {{ types: string[], fiche?: string, lecture: 'bouton' | 'carte' | 'champ' | 'lien' | 'simple', parties: Record<string, Partie> }} ComposantDeTable
+ * @typedef {{ composants: Record<string, ComposantDeTable> }} Table
+ * @typedef {{ seuils: Record<string, { valeur: number, statut: string, raison: string }>, regles: { id: string, regle: string, roles: string[] }[] }} Regles
+ * @typedef {Omit<import('../browser/elements.js').ElementBrut, 'piece' | 'racine' | 'bloc'> & { page: number, piece: string | null, racine: string | null, bloc: string | null }} Element
+ *   un élément du relevé, ses pièces dites par leur identifiant
+ *
+ * @typedef {object} Chose
+ * @property {'paire' | 'style' | 'fond' | 'bordure' | 'aplat'} genre
+ * @property {string} emploi
+ * @property {string} endroit           hors composant, partie de la clé ; pour une pièce, le premier vu
+ * @property {string | null} composant
+ * @property {string | null} partie
+ * @property {Record<string, string | number | null>} parametres
+ * @property {Source} source
+ * @property {string | null} role
+ * @property {string | null} regle
+ * @property {string} raison
+ * @property {string} page              la première page où elle paraît
+ * @property {string[]} pages
+ * @property {number} fois
+ * @property {string} exemple
+ *
+ * @typedef {{ nom: string, adresse: string, choses: number, composant: number, regle: number, propose: number, aToi: number, nonLus: number }} PageDeRoles
+ * @typedef {{ releves: boolean, pages: PageDeRoles[], choses: Chose[] }} Roles
+ */
+
+/** La table des composants, donnée de la couche commune. @returns {Table} */
+const lireTable = () => JSON.parse(readFileSync(join(COMMUN, 'roles-des-composants.json'), 'utf8'));
+/** Les règles hors composant, donnée de la couche commune. @returns {Regles} */
+const lireRegles = () => JSON.parse(readFileSync(join(COMMUN, 'roles-hors-composant.json'), 'utf8'));
+
+const BLANC = '#ffffff';
+const APPOINT = new Set(['small', 'time', 'figcaption', 'caption']);
+
+/** @param {string} a @param {string} b */
+const dE = (a, b) => deltaE(toLab(a), toLab(b));
+/** @param {string} h */
+const chroma = (h) => Math.hypot(toLab(h)[1], toLab(h)[2]);
+/** @param {string} h */
+const clarte = (h) => toLab(h)[0];
+/** @param {string | null | undefined} h @returns {h is string} */
+const hex = (h) => typeof h === 'string' && /^#[0-9a-f]{6}$/.test(h);
+
+/**
+ * Les choses à décider d'un relevé, et leur compte par page. Un relevé d'avant n'a pas d'éléments : rien n'est relevé.
+ * @param {import('../composants/constat.js').ReleveFichier} releve
+ * @param {{ classement?: import('../composants/classement.js').Classement, table?: Table, regles?: Regles }} [opts]
+ * @returns {Roles}
+ */
+export function rolesDuReleve(releve, { classement, table = lireTable(), regles = lireRegles() } = {}) {
+  if (!Array.isArray(releve.elements)) return { releves: false, pages: [], choses: [] };
+  const S = Object.fromEntries(Object.entries(regles.seuils).map(([k, v]) => [k, v.valeur]));
+  const texteRegle = new Map(regles.regles.map((g) => [g.id, g.regle]));
+  const sansTeinte = (/** @type {string} */ h) => chroma(h) < S.sansTeinte;
+
+  // Le type de chaque pièce comptée, classement compris ; une pièce fondue prend celui de la pièce qui la contient.
+  const occ = appliquerClassement(releve.lignes.filter((l) => l.sorte !== 'bloc' && comptee(l)).map(occurrence), classement);
+  const typeParId = new Map(occ.map((o) => [o.id, o.type]));
+  const ligneParId = new Map(releve.lignes.map((l) => [l.id, l]));
+  /** @type {Map<string, string>} */
+  const composantDuType = new Map();
+  for (const [nom, c] of Object.entries(table.composants)) for (const t of c.types) composantDuType.set(t, nom);
+  /** @param {string | null} id */
+  const pieceDe = (id) => {
+    if (!id) return null;
+    let x = id;
+    if (!typeParId.has(x)) {
+      const dans = ligneParId.get(x)?.affichage;
+      if (dans?.etat !== 'fondue' || !typeParId.has(String(dans.dans))) return null;
+      x = String(dans.dans);
+    }
+    const nom = composantDuType.get(String(typeParId.get(x)));
+    return nom ? { id: x, nom, c: table.composants[nom] } : null;
+  };
+
+  // Les couleurs presque identiques comptent pour une : la première venue, dans l'ordre des pages.
+  /** @type {string[]} */
+  const reps = [];
+  /** @param {string | null} h */
+  const grp = (h) => {
+    if (!hex(h)) return h;
+    const r = reps.find((x) => dE(x, h) < 5);
+    if (r) return r;
+    reps.push(h);
+    return h;
+  };
+
+  const vues = releve.pages.map((p, i) => ({ ...p, i })).filter((p) => !p.erreur);
+  /** @type {Map<string, Chose>} */
+  const choses = new Map();
+  /** @type {Map<number, number>} */
+  const nonLus = new Map();
+  /**
+   * @param {Element} e @param {unknown[]} cle
+   * @param {Omit<Chose, 'page' | 'pages' | 'fois' | 'exemple'>} c
+   */
+  const poser = (e, cle, c) => {
+    const k = JSON.stringify(cle);
+    const nom = releve.pages[e.page]?.nom ?? '';
+    const deja = choses.get(k);
+    if (deja) {
+      deja.fois++;
+      if (!deja.pages.includes(nom)) deja.pages.push(nom);
+      if (!deja.exemple && e.extrait) deja.exemple = e.extrait;
+      return;
+    }
+    choses.set(k, { ...c, page: nom, pages: [nom], fois: 1, exemple: e.extrait });
+  };
+  /** @param {Partie | undefined} p @param {'fond' | 'texte' | 'bordure' | 'style'} champ */
+  const deLaTable = (p, champ) =>
+    p?.[champ] ? { source: /** @type {Source} */ (p.source), role: /** @type {string} */ (p[champ]), regle: null, raison: p.raison } : { source: /** @type {Source} */ ('à toi'), role: null, regle: null, raison: 'le composant n’a pas cette partie' };
+  /** @param {{ id: string, role: string } | null} r */
+  const parRegle = (r) =>
+    r ? { source: /** @type {Source} */ ('règle'), role: r.role, regle: r.id, raison: String(texteRegle.get(r.id)) } : { source: /** @type {Source} */ ('à toi'), role: null, regle: null, raison: 'aucune règle ne tranche' };
+
+  // Les racines des pièces : leur fond et leur bordure disent la forme.
+  /** @type {Map<string, Element>} */
+  const racines = new Map();
+  for (const e of releve.elements) if (e.racine) racines.set(e.racine, e);
+
+  /**
+   * La partie d'une pièce pour sa racine, pour la couleur de son texte, pour son style.
+   * @param {{ id: string, c: ComposantDeTable }} p @param {Element} e
+   * @returns {{ racine: string | null, texte: string | null, style: string | null }}
+   */
+  const partiesDe = (p, e) => {
+    const r = racines.get(p.id);
+    const fond = r?.fond?.couleur ?? null;
+    const sous = r?.fond?.sous ?? BLANC;
+    switch (p.c.lecture) {
+      case 'bouton': {
+        const v = fond && dE(fond, sous) >= 5 ? 'plein' : fond || r?.bordure ? 'contour' : 'nu';
+        return { racine: v, texte: v, style: 'libellé' };
+      }
+      case 'carte': {
+        const surface = fond && dE(fond, BLANC) >= 5 ? 'surface colorée' : 'surface';
+        const t = e.texte;
+        if (!t) return { racine: surface, texte: null, style: null };
+        // Un texte sur un aplat intérieur (un badge, une date) : le composant n'a pas cette partie.
+        if (hex(t.fond) && dE(t.fond, fond ?? sous) >= 5) return { racine: surface, texte: null, style: null };
+        const partie = e.titre || t.graisse >= 600 ? 'titre' : t.taille <= 14 ? 'appoint' : 'texte';
+        return { racine: surface, texte: partie, style: partie };
+      }
+      case 'champ':
+        return { racine: 'champ', texte: 'champ', style: 'saisie' };
+      case 'lien': {
+        const t = e.texte;
+        const partie = e.endroit === 'navigation' ? 'menu' : t && !sansTeinte(t.couleur) ? 'teinté' : 'sans teinte';
+        return { racine: null, texte: partie, style: null };
+      }
+      default:
+        return { racine: 'surface', texte: 'texte', style: 'texte' };
+    }
+  };
+
+  for (const e of releve.elements) {
+    if (releve.pages[e.page]?.erreur) continue;
+    const p = pieceDe(e.piece);
+    const t = e.texte;
+    if (p) {
+      const parties = partiesDe(p, e);
+      const emploi = (/** @type {string | null} */ partie) => `${p.nom}, ${partie ?? 'hors de ses parties'}`;
+      const base = { endroit: e.endroit, composant: p.nom };
+      if (e.racine === p.id) {
+        const partie = parties.racine;
+        const pt = partie ? p.c.parties[partie] : undefined;
+        if (e.fond) poser(e, ['fond', p.nom, partie, grp(e.fond.couleur)], { ...base, genre: 'fond', emploi: emploi(partie), partie, parametres: { couleur: grp(e.fond.couleur) }, ...deLaTable(pt, 'fond') });
+        if (e.bordure) poser(e, ['bordure', p.nom, partie, grp(e.bordure.couleur)], { ...base, genre: 'bordure', emploi: emploi(partie), partie, parametres: { couleur: grp(e.bordure.couleur), cotes: e.bordure.cotes }, ...deLaTable(pt, 'bordure') });
+      } else {
+        // Un aplat ou une bordure à l'intérieur d'une pièce : le composant n'a pas cette partie.
+        if (e.fond && dE(e.fond.couleur, e.fond.sous) >= 5) poser(e, ['fond', p.nom, null, grp(e.fond.couleur)], { ...base, genre: 'fond', emploi: emploi(null), partie: null, parametres: { couleur: grp(e.fond.couleur) }, ...deLaTable(undefined, 'fond') });
+        if (e.bordure) poser(e, ['bordure', p.nom, null, grp(e.bordure.couleur)], { ...base, genre: 'bordure', emploi: emploi(null), partie: null, parametres: { couleur: grp(e.bordure.couleur), cotes: e.bordure.cotes }, ...deLaTable(undefined, 'bordure') });
+      }
+      if (t) {
+        if (t.fond === null) nonLus.set(e.page, (nonLus.get(e.page) ?? 0) + 1);
+        else {
+          const partie = parties.texte;
+          const [fg, bg] = [grp(t.couleur), grp(t.fond)];
+          poser(e, ['paire', p.nom, partie, fg, bg], { ...base, genre: 'paire', emploi: emploi(partie), partie, parametres: { texte: fg, fond: bg }, ...deLaTable(partie ? p.c.parties[partie] : undefined, 'texte') });
+        }
+        // Le style : celui de sa partie ; un lien garde celui du texte voisin, aucun style à lui.
+        const partie = parties.texte === null ? null : parties.style;
+        if (p.c.lecture !== 'lien' && (partie === null || p.c.parties[partie]?.style)) {
+          const parametres = { taille: t.taille, graisse: t.graisse, interligne: t.interligne, police: t.police };
+          poser(e, ['style', p.nom, partie, ...Object.values(parametres)], { ...base, genre: 'style', emploi: emploi(partie), partie, parametres, ...deLaTable(partie ? p.c.parties[partie] : undefined, 'style') });
+        }
+      }
+      continue;
+    }
+
+    // Hors composant : l'emploi et l'endroit font la clé ; une règle tranche, ou rien.
+    const base = { endroit: e.endroit, composant: null, partie: null };
+    if (t) {
+      const emploi = e.titre ? `titre ${e.titre}` : ['label', 'legend'].includes(e.balise) ? 'libellé' : APPOINT.has(e.balise) ? 'texte d’appoint' : ['th', 'dt'].includes(e.balise) ? 'en-tête de tableau ou terme' : 'texte';
+      if (t.fond === null) nonLus.set(e.page, (nonLus.get(e.page) ?? 0) + 1);
+      else {
+        const [fg, bg] = [grp(t.couleur), grp(t.fond)];
+        /** @type {{ id: string, role: string } | null} */
+        let r = null;
+        if (hex(t.fond) && sansTeinte(t.fond) && sansTeinte(t.couleur)) {
+          const c = contrastRatio(t.couleur, t.fond);
+          if (clarte(t.fond) >= S.clair) r = c >= S.texteFort ? { id: 'RG5', role: 'text.default' } : c >= S.texteLisible ? { id: 'RG5', role: 'text.secondary' } : null;
+          else if (clarte(t.fond) <= S.fonce && clarte(t.couleur) >= S.texteClair && c >= S.texteLisible) r = { id: 'RG6', role: 'text.on-inverse' };
+        }
+        poser(e, ['paire', emploi, e.endroit, fg, bg], { ...base, genre: 'paire', emploi, parametres: { texte: fg, fond: bg }, ...parRegle(r) });
+      }
+      const n = /^titre (\d)$/.exec(emploi);
+      const style =
+        n ? (Number(n[1]) <= 4 ? { id: 'RG1', role: `typography.heading.${n[1]}` } : null)
+        : emploi === 'libellé' ? { id: 'RG3', role: 'typography.label' }
+        : emploi === 'texte d’appoint' ? { id: 'RG4', role: 'typography.supporting-text' }
+        : emploi === 'texte' ? { id: 'RG2', role: t.taille >= S.corpsLarge ? 'typography.body.large' : t.taille >= S.corpsMoyen ? 'typography.body.medium' : t.taille >= S.corpsPetit ? 'typography.body.small' : 'typography.supporting-text' }
+        : null;
+      const parametres = { taille: t.taille, graisse: t.graisse, interligne: t.interligne, police: t.police };
+      poser(e, ['style', emploi, e.endroit, ...Object.values(parametres)], { ...base, genre: 'style', emploi, parametres, ...parRegle(style) });
+    }
+    if (e.fond && dE(e.fond.couleur, e.fond.sous) >= 5) {
+      const c = e.fond.couleur;
+      const r = sansTeinte(c) ? (clarte(c) >= S.clair ? { id: 'RG7', role: 'background.subtle' } : clarte(c) <= S.fonce ? { id: 'RG7', role: 'background.inverse' } : null) : null;
+      poser(e, ['aplat', e.endroit, grp(c)], { ...base, genre: 'aplat', emploi: 'aplat', parametres: { couleur: grp(c) }, ...parRegle(r) });
+    }
+    if (e.bordure) {
+      const emploi = e.bordure.cotes <= 2 ? 'séparateur' : 'contour';
+      const r = sansTeinte(e.bordure.couleur) ? { id: 'RG8', role: e.bordure.cotes <= 2 ? 'border.subtle' : 'border.default' } : null;
+      poser(e, ['bordure', emploi, e.endroit, grp(e.bordure.couleur)], { ...base, genre: 'bordure', emploi, parametres: { couleur: grp(e.bordure.couleur), cotes: e.bordure.cotes }, ...parRegle(r) });
+    }
+  }
+
+  const toutes = [...choses.values()];
+  const pages = vues.map((v) => {
+    const ici = toutes.filter((c) => c.page === v.nom);
+    const de = (/** @type {Source} */ s) => ici.filter((c) => c.source === s).length;
+    return { nom: v.nom, adresse: v.adresse, choses: ici.length, composant: de('composant'), regle: de('règle'), propose: de('proposé'), aToi: de('à toi'), nonLus: nonLus.get(v.i) ?? 0 };
+  });
+  return { releves: true, pages, choses: toutes };
+}
