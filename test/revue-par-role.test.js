@@ -31,6 +31,18 @@
  *        replié ; rien de proposé, la liste ouverte sous « Choisis un rôle », sans « Choisir un autre rôle » ; garder et
  *        plus tard toujours discrets ; choisir le rôle proposé, c'est l'accepter ;
  *   RP13 le geste de groupe dit « Accepter les n propositions », jamais « Tout accepter ».
+ * Chaque rôle par sa couleur, et l'effet sur la page (D115), avec la marque fictive d'Orbe Café :
+ *   RP14 chaque rôle montré a la pastille de sa couleur dans la marque, son contraste avec la voisine, sa phrase, puis
+ *        son nom de code, en petit ;
+ *   RP15 peu de rôles, par sens : un texte sur un plein ne voit que les rôles « posé sur », un texte sur un fond clair
+ *        aucun ; le proposé d'abord, puis du plus proche au plus loin de la couleur d'aujourd'hui, cinq au plus ; le
+ *        reste sous « Tous les rôles », replié ;
+ *   RP16 l'effet sur la page : la page porte ce que l'aperçu repeint (la chose ouverte, ses boîtes, la couleur de chaque
+ *        rôle, les choses qui ont un rôle), Avant et Après, le mot « Aperçu », plus d'étiquettes ; le repeint garde le
+ *        lissage en proportion, ne touche pas ce qui est hors du mélange, et refuse une image ou un dégradé ;
+ *   RP17 l'effet en mots : « De bleu à blanc », par le nom de chaque couleur ;
+ *   RP18 un fond et son texte, une décision : le fond choisi emmène le texte posé dessus, par la paire ; un texte tranché
+ *        à part ne bouge pas ; « Annuler » défait les deux ; le style d'office ne fait pas de ligne.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,8 +53,12 @@ import { join } from 'node:path';
 import { request } from 'node:http';
 import { startFixtureServers } from './helpers/serveur.js';
 import { runComposants } from '../src/composants/run.js';
-import { rolesDuReleve } from '../src/roles/roles.js';
-import { deciderRole, lireDecisionsRoles, rolesAuChoix, vueDeLaRevue } from '../src/roles/revue.js';
+import { rolesDuReleve, valeursDeMarque } from '../src/roles/roles.js';
+import { deciderRole, lireDecisionsRoles, vueDeLaRevue } from '../src/roles/revue.js';
+import { effetEnMots, nomDeCouleur, rolesAuChoix } from '../src/roles/choix.js';
+import { repeindre } from '../src/parcours/repeint.js';
+import { contrastRatio, deltaE, toLab } from '../src/lib/color.js';
+import { fr } from '../src/lib/format.js';
 import { ecranDeLaRevueParRole, revueServie } from '../src/parcours/revue-par-role.js';
 import { servir } from '../src/parcours/serveur.js';
 import { FIN_JETONS } from '../src/parcours/ecrans.js';
@@ -65,6 +81,8 @@ before(async () => {
 });
 after(() => site?.close());
 
+/** La marque fictive d'Orbe Café, écrite dans le dépôt. */
+const ORBE = join(process.cwd(), 'tokens', 'orbe-cafe');
 /** Un fichier de décisions neuf, dans un dossier de sorties à part. */
 const neuf = () => join(mkdtempSync(join(tmpdir(), 'ds-lab-decisions-')), 'decisions-roles.json');
 /** Texte visible, balises ôtées. @param {string} html */
@@ -105,6 +123,7 @@ test('RP1 l’écran est lu dans roles.json : ses chiffres, sa file dans l’ord
     assert.deepEqual(premiers, [...premiers].sort((a, b) => a - b));
     for (const g of v.groupes) assert.deepEqual(g.lignes.map((x) => x.chose.ordre), g.lignes.map((x) => x.chose.ordre).sort((a, b) => a - b));
     assert.doesNotMatch(t, /\bIA\b|intelligence/);
+    // Sans marque, aucun script ; jamais d'attribut style.
     assert.doesNotMatch(h, /<script|\sstyle="/);
     assert.deepEqual(enDur(h), []);
   }
@@ -142,11 +161,11 @@ test('RP1 l’écran est lu dans roles.json : ses chiffres, sa file dans l’ord
   assert.match(h, new RegExp(`<rect class="cadre-chose" x="${b.x}" y="${b.y}" width="${b.l}" height="${b.h}"`));
   // Les boîtes viennent du relevé : la chose y est à sa place.
   assert.ok(releve.elements.some((/** @type {any} */ e) => e.boite && e.boite.x === b.x && e.boite.y === b.y));
-  // « Avec les rôles », sans marque : le nom des rôles posé sur la page, et c'est dit.
-  const avec = ecran(v, { avec: true });
-  assert.match(texte(avec), /Aucune marque saisie : la page montre le nom de chaque rôle, pas sa couleur\./);
-  assert.match(avec, /<text class="etiquette"[^>]*>text\.default<\/text>/);
-  assert.match(h, /href="\/roles\?etape=1&amp;avec=1[^"]*">Avec les rôles</);
+  // Avec la marque (D115) : les seuls scripts sont ceux de l'aperçu, et toujours aucun attribut style.
+  const am = ecran(v, { marque: valeursDeMarque(ORBE), choses: roles.choses });
+  assert.deepEqual([...am.matchAll(/<script[^>]*>/g)].map((m) => m[0]), ['<script type="application/json" id="donnees-apercu">', '<script>']);
+  assert.doesNotMatch(am, /\sstyle="/);
+  assert.deepEqual(enDur(am), []);
 });
 
 test('RP2 le gabarit d’abord, une fois : tranché, il n’est plus redemandé', () => {
@@ -413,4 +432,129 @@ test('RP13 le geste de groupe : « Accepter les n propositions », jamais « Tou
   const h = ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 1, chose: g.lignes.find((/** @type {any} */ l) => l.chose.source === 'proposé').chose.cle }));
   assert.ok(texte(panneauDe(h)).includes(`Accepter les ${g.toutAccepter} propositions`));
   for (const k of [1, 2, 'gabarit']) assert.doesNotMatch(texte(ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: /** @type {any} */ (k) }))), /Tout accepter/);
+});
+
+/** Une chose de la page 1 par le début de son nom, hors style. @param {string} debut */
+const chose = (debut) => /** @type {import('../src/roles/roles.js').Chose} */ (roles.choses.find((c) => c.nom.startsWith(debut) && c.genre !== 'style'));
+/** Le panneau de la chose, avec la marque d'Orbe Café. @param {import('../src/roles/roles.js').Chose} c @param {string} [f] */
+const avecMarque = (c, f) => panneauDe(ecran(vueDeLaRevue(roles, f ? lireDecisionsRoles(f) : { decisions: {} }, { etape: 1, chose: c.cle }), { marque: valeursDeMarque(ORBE), choses: roles.choses }));
+/** Les rôles d'un panneau, dans l'ordre : [rôle, ligne]. @param {string} h */
+const rolesDe = (h) => [...h.matchAll(/<label class="role-choix" data-role="([^"]+)"[^>]*>(.*?)<\/label>/gs)].map((m) => [m[1], m[2]]);
+/** Les rôles montrés d'emblée : hors de « Tous les rôles ». @param {string} h */
+const montresDe = (h) => rolesDe(h.replace(/<details class="tous">.*?<\/details>/s, ''));
+/** @param {string} h */
+const hexDe = (h) => /** @type {string} */ (/^#[0-9a-f]{6}$/.test(h) ? h : '');
+
+test('RP14 chaque rôle par sa couleur : pastille de la marque, contraste, phrase, puis le nom de code', () => {
+  const m = valeursDeMarque(ORBE);
+  const texte = chose('Contenu, texte « Offre de bienvenue »');
+  const h = avecMarque(texte);
+  const rs = rolesDe(h);
+  assert.ok(rs.length > 5);
+  for (const [role, l] of rs) {
+    const v = /** @type {string} */ (m.couleurs.get(role));
+    assert.ok(l.includes(`fill="${v}"`), `${role} : sa couleur dans la marque`);
+    const k = contrastRatio(v, String(texte.parametres.fond));
+    assert.ok(l.includes(`${fr(k, { decimales: 1, zeros: true, tronque: true })}:1`), `${role} : son contraste`);
+    assert.ok(l.indexOf('</span> <small class="role">') > 0 && l.indexOf(`<small class="role">${role}</small>`) > l.indexOf('<span'), `${role} : la phrase, puis le nom de code`);
+  }
+  assert.match(h, /<span class="contraste insuffisant">[\d,]+:1 insuffisant<\/span>/);
+});
+
+test('RP15 peu de rôles, par sens, puis par distance ; le reste sous « Tous les rôles »', () => {
+  const m = valeursDeMarque(ORBE);
+  // Un texte sur un plein : seulement les rôles « posé sur ».
+  const plein = chose('Bouton « Commander », texte');
+  const hp = avecMarque(plein);
+  const mp = montresDe(hp).map(([r]) => r);
+  assert.ok(mp.length >= 3 && mp.length <= 5, mp.join(' '));
+  assert.ok(mp.every((r) => r.startsWith('text.on-')), mp.join(' '));
+  assert.ok(!mp.includes('text.error'));
+  assert.equal(mp[0], plein.role, 'le proposé d’abord');
+  // Un texte sur le fond clair : aucun rôle « posé sur » ; le proposé, puis du plus proche au plus loin.
+  const clair = chose('Contenu, texte « Offre de bienvenue »');
+  const mc = montresDe(avecMarque(clair)).map(([r]) => r);
+  assert.ok(mc.length >= 3 && mc.length <= 5 && !mc.some((r) => r.startsWith('text.on-')), mc.join(' '));
+  const d = (/** @type {string} */ r) => deltaE(toLab(/** @type {string} */ (m.couleurs.get(r))), toLab(String(clair.parametres.texte)));
+  const suite = mc.filter((r) => r !== clair.role).map(d);
+  assert.deepEqual(suite, [...suite].sort((a, b) => a - b));
+  // Un fond ne voit que des fonds ; le reste, replié, sous « Tous les rôles ».
+  const fond = chose('Bouton « Commander », fond');
+  const hf = avecMarque(fond);
+  assert.ok(montresDe(hf).every(([r]) => r.startsWith('background.')));
+  assert.match(hf, /<details class="tous"><summary>Tous les rôles \(\d+\)<\/summary>/);
+  assert.equal(rolesDe(hf).length, rolesAuChoix('fond').length, 'chaque rôle du genre est quelque part');
+});
+
+test('RP16 l’effet sur la page : l’aperçu repeint, Avant et Après, en proportion, et refuse une image', () => {
+  const m = valeursDeMarque(ORBE);
+  const fond = chose('Bouton « Commander », fond');
+  const h = ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 1, chose: fond.cle }), { marque: m, choses: roles.choses });
+  const d = JSON.parse(/** @type {RegExpExecArray} */ (/<script type="application\/json" id="donnees-apercu">(.*?)<\/script>/s.exec(h))[1]);
+  const rang = roles.pages[0].rang;
+  assert.deepEqual(d.ouverte.boites, fond.boites.filter((b) => b.page === rang).map(({ x, y, l, h: hh }) => ({ x, y, l, h: hh })));
+  const rvb = (/** @type {string} */ x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16));
+  assert.deepEqual(d.ouverte.vieux, rvb(String(fond.parametres.couleur)));
+  assert.deepEqual(d.ouverte.roles['background.brand.strong'].nouveau, rvb(hexDe(/** @type {string} */ (m.couleurs.get('background.brand.strong')))));
+  // Après : les choses d'office de la page ont leur rôle ; la chose ouverte n'y est pas.
+  const office = roles.choses.filter((c) => !c.gabarit && c.premiere === rang && (c.source === 'composant' || c.source === 'règle') && c.genre !== 'style' && m.couleurs.get(String(c.role)));
+  assert.ok(d.etapes.length > 0 && d.etapes.length <= office.length + 5);
+  assert.ok(!d.etapes.some((/** @type {any} */ e) => e.cle === fond.cle));
+  assert.match(h, /<button type="button" data-mode="avant" aria-pressed="false">Avant<\/button><button type="button" data-mode="apres" aria-pressed="true">Après<\/button>/);
+  assert.match(texte(h), /Aperçu : la capture repeinte aux couleurs de ta marque, pas la page rendue\./);
+  assert.doesNotMatch(h, /class="etiquette"|Avec les rôles</);
+  // Le repeint, en proportion : un pixel de lissage à mi-chemin du texte et du fond reste à mi-chemin.
+  const noir = /** @type {[number, number, number]} */ ([0, 0, 0]);
+  const blanc = /** @type {[number, number, number]} */ ([255, 255, 255]);
+  const rouge = /** @type {[number, number, number]} */ ([200, 0, 0]);
+  const px = new Uint8ClampedArray([...blanc, 255, ...blanc, 255, ...blanc, 255, 128, 128, 128, 255, ...noir, 255, 0, 200, 0, 255]);
+  const r = repeindre(px, { vieux: noir, nouveau: rouge, autre: blanc });
+  assert.equal(r.repeint, true);
+  assert.deepEqual([...px.slice(12, 15)], [228, 128, 128], 'le lissage, en proportion');
+  assert.deepEqual([...px.slice(16, 19)], rouge, 'le texte');
+  assert.deepEqual([...px.slice(0, 3)], blanc, 'le fond ne bouge pas');
+  assert.deepEqual([...px.slice(20, 23)], [0, 200, 0], 'hors du mélange, rien ne bouge');
+  // Un dégradé : rien n'est repeint, et c'est dit.
+  const degrade = new Uint8ClampedArray(Array.from({ length: 50 }, (_, i) => [i * 5, 0, 255 - i * 5, 255]).flat());
+  const avant = [...degrade];
+  assert.equal(repeindre(degrade, { vieux: [120, 0, 135], nouveau: rouge, autre: null }).repeint, false);
+  assert.deepEqual([...degrade], avant);
+  assert.match(h, /Pas d’aperçu ici : la chose porte une image ou un dégradé\./);
+});
+
+test('RP17 l’effet en mots : de quelle couleur à quelle couleur', () => {
+  assert.deepEqual(['#ffffff', '#222222', '#1a56c4', '#b0182a', '#cfe3ff', '#f6e7c8', '#888888', '#5b3a1e'].map(nomDeCouleur), ['blanc', 'noir', 'bleu', 'rouge', 'bleu clair', 'beige', 'gris', 'brun']);
+  assert.equal(effetEnMots('#1f8a4c', '#ffffff'), 'De vert à blanc');
+  assert.equal(effetEnMots('#1a56c4', '#1b57c5'), 'Presque rien ne change');
+  const m = valeursDeMarque(ORBE);
+  const fond = chose('Bouton « Commander », fond');
+  for (const [role, l] of rolesDe(avecMarque(fond))) {
+    const v = /** @type {string} */ (m.couleurs.get(role));
+    assert.ok(l.length > 0);
+    const h = avecMarque(fond);
+    assert.ok(h.includes(`data-role="${role}" data-effet="${effetEnMots(String(fond.parametres.couleur), v)}"`), role);
+  }
+  assert.match(avecMarque(fond), new RegExp(`<p class="effet" aria-live="polite">${effetEnMots(String(fond.parametres.couleur), /** @type {string} */ (m.couleurs.get(String(fond.role))))}</p>`));
+});
+
+test('RP18 un fond et son texte, une décision : le texte suit par la paire, modifiable ; le style d’office ne fait pas de ligne', () => {
+  const m = valeursDeMarque(ORBE);
+  const fond = chose('Bouton « Commander », fond');
+  const texte = chose('Bouton « Commander », texte');
+  const f = neuf();
+  assert.equal(deciderRole(f, roles, { geste: 'choisir', cle: fond.cle, role: 'background.brand.strong' }, m), null);
+  let d = lireDecisionsRoles(f).decisions;
+  assert.deepEqual([d[fond.cle].role, d[texte.cle].role, d[texte.cle].suit], ['background.brand.strong', 'text.on-brand', fond.cle]);
+  assert.match(avecMarque(fond, f), /<p class="suit-texte">Le texte posé dessus suit : text\.on-brand, [\d,]+:1\.<\/p>/);
+  assert.match(ecran(vueDeLaRevue(roles, lireDecisionsRoles(f), { etape: 1 })), /Bouton « Commander », texte sur fond<\/span><span class="etat-chose">Suit le fond : text\.on-brand<\/span>/);
+  // « Annuler » défait les deux.
+  assert.equal(deciderRole(f, roles, { geste: 'annuler' }, m), null);
+  assert.deepEqual(lireDecisionsRoles(f).decisions, {});
+  // Le texte reste modifiable : tranché à part, le fond ne l'emmène plus.
+  assert.equal(deciderRole(f, roles, { geste: 'choisir', cle: texte.cle, role: 'text.on-accent' }, m), null);
+  assert.equal(deciderRole(f, roles, { geste: 'choisir', cle: fond.cle, role: 'background.brand.strong' }, m), null);
+  d = lireDecisionsRoles(f).decisions;
+  assert.deepEqual([d[texte.cle].role, d[texte.cle].suit], ['text.on-accent', undefined]);
+  // Le style d'un texte, quand il est d'office, n'est pas une ligne de la file.
+  for (const k of [1, 2, 'gabarit']) for (const l of vueDeLaRevue(roles, { decisions: {} }, { etape: /** @type {any} */ (k) }).file) assert.ok(!(l.chose.genre === 'style' && (l.chose.source === 'composant' || l.chose.source === 'règle')));
 });

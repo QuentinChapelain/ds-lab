@@ -1,21 +1,26 @@
 // @ts-check
 /**
- * L'écran de la revue par rôle (D113), sur une page de la partie, lu dans roles.json : en tête, l'étape (le gabarit, ou
- * « Page n sur N ») et deux compteurs, ceux du fichier ; à gauche, la file, par groupe dans l'ordre de la page, la chose
- * ouverte avec ses gestes, puis « Déjà attribué », replié, puis la fin de page ; à droite, la capture de la page, la
- * chose en cours encadrée, et « Avec les rôles ». Sans script : chaque geste est un formulaire envoyé au serveur
- * (`/pages/roles`), qui revient sur l'étape. Le style ne porte que des variables, des mots-clés, 0 et 100 % ; ce qui
- * vient du site (la capture, les pastilles, les boîtes) est une donnée du dessin. Le mot « IA » n'y paraît pas : l'outil
- * n'en appelle aucune.
+ * L'écran de la revue par rôle (D113, D114, D115), sur une page de la partie, lu dans roles.json : en tête, l'étape (le
+ * gabarit, ou « Page n sur N ») et l'avancement ; à gauche, les compteurs du fichier, la chose en cours seule, avec ses
+ * rôles par leur couleur dans la marque et ses gestes, le dernier geste avec « Annuler », la file, puis « Déjà
+ * attribué », replié ; à droite, la capture de la page, la chose en cours encadrée, et l'aperçu repeint, Avant et Après.
+ * Chaque geste est un formulaire envoyé au serveur (`/pages/roles`), qui revient sur l'étape ; le seul script, celui de
+ * l'aperçu, ne fait que repeindre et changer des mots : sans lui, tout se décide. Le style ne porte que des variables,
+ * des mots-clés, 0 et 100 % ; ce qui vient du site ou de la marque (la capture, les pastilles, les boîtes) est une donnée
+ * du dessin. Le mot « IA » n'y paraît pas : l'outil n'en appelle aucune.
  */
-import { esc } from '../lib/format.js';
+import { esc, fr } from '../lib/format.js';
 import { lireJson } from '../lib/fichiers.js';
 import { filDe, gabarit, style } from './ecrans.js';
-import { deciderRole, lireDecisionsRoles, rolesAuChoix, vueDeLaRevue } from '../roles/revue.js';
+import { deciderRole, lireDecisionsRoles, vueDeLaRevue } from '../roles/revue.js';
 import { valeursDeMarque } from '../roles/roles.js';
+import { couleurDe, rolesAuChoix, rolesPourLaChose, texteQuiSuit, textesPosesSur } from '../roles/choix.js';
+import { repeindre } from './repeint.js';
 
 /** @typedef {import('../roles/revue.js').Vue} Vue */
 /** @typedef {import('../roles/revue.js').Ligne} Ligne */
+/** @typedef {import('../roles/roles.js').Chose} Chose */
+/** @typedef {import('../roles/roles.js').Marque} Marque */
 
 /** La source d'une chose, en mots : jamais « par l'IA ». */
 const SOURCES = /** @type {Record<string, string>} */ ({ composant: 'Par le composant', règle: 'Par une règle', proposé: 'Proposé', 'à toi': 'À toi, sans proposition' });
@@ -23,8 +28,8 @@ const SOURCES = /** @type {Record<string, string>} */ ({ composant: 'Par le comp
 /** @param {number} n @param {string} un @param {string} plusieurs */
 const nombre = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
 
-/** L'adresse d'une vue de l'écran. @param {{ etape: string, avec?: boolean, entiere?: boolean, chose?: string | null }} o */
-const lien = (o) => `/roles?etape=${encodeURIComponent(o.etape)}${o.avec ? '&avec=1' : ''}${o.entiere ? '&entiere=1' : ''}${o.chose ? `&chose=${encodeURIComponent(o.chose)}` : ''}`;
+/** L'adresse d'une vue de l'écran. @param {{ etape: string, entiere?: boolean, chose?: string | null }} o */
+const lien = (o) => `/roles?etape=${encodeURIComponent(o.etape)}${o.entiere ? '&entiere=1' : ''}${o.chose ? `&chose=${encodeURIComponent(o.chose)}` : ''}`;
 
 /** Un formulaire d'un seul bouton. @param {Record<string, string>} champs @param {string} libelle @param {string} [classe] */
 const geste = (champs, libelle, classe = '') =>
@@ -43,7 +48,7 @@ function pastille(c) {
 
 /** Ce qui a été décidé, en mots. @param {import('../roles/revue.js').Decision} d */
 const dite = (d) =>
-  d.geste === 'accepté' ? `Accepté : ${d.role}` : d.geste === 'changé' ? `Changé : ${d.role}` : d.geste === 'hors système' ? 'Gardé hors du système' : d.geste === 'plus tard' ? 'Plus tard' : 'Reprise';
+  d.suit ? `Suit le fond : ${d.role}` : d.geste === 'accepté' ? `Accepté : ${d.role}` : d.geste === 'changé' ? `Changé : ${d.role}` : d.geste === 'hors système' ? 'Gardé hors du système' : d.geste === 'plus tard' ? 'Plus tard' : 'Reprise';
 
 /** La raison d'une chose, en une ligne : la classe de sa pièce, puis la raison de la table ou de la règle. @param {import('../roles/roles.js').Chose} c */
 const raison = (c) => (c.composant ? `Classé ${c.groupe}${c.partie ? `, ${c.partie}` : ''} — ${c.raison}` : c.raison);
@@ -51,44 +56,63 @@ const raison = (c) => (c.composant ? `Classé ${c.groupe}${c.partie ? `, ${c.par
 /** Le rôle proposé d'une ligne : celui de la chose, ou, reprise, son rôle d'office. @param {Ligne} l */
 const proposeDe = (l) => (l.decision?.geste === 'repris' ? l.decision.role : l.chose.role);
 
-/** Un rôle à choisir : bouton radio, nom de code, première phrase de sa définition, le reste au survol. @param {{ role: string, phrase: string, reste: string }} r @param {boolean} coche @param {string} [marque] */
-const roleAChoisir = (r, coche, marque = '') =>
-  `<label class="role-choix"><input type="radio" name="role" value="${esc(r.role)}"${coche ? ' checked' : ''}><span class="role">${esc(r.role)}</span>${marque ? `<span class="marque-role">${esc(marque)}</span>` : ''}<span${r.reste ? ` title="${esc(r.reste)}"` : ''}>${esc(r.phrase)}</span></label>`;
+/** Un contraste en mots, coupé vers le bas, jamais arrondi au-dessus de ce qu'il vaut : « 7,2:1 ». @param {number} k */
+const ratio = (k) => `${fr(k, { decimales: 1, zeros: true, tronque: true })}:1`;
+
+/**
+ * Un rôle à choisir (D115) : bouton radio, pastille de sa couleur dans la marque, première phrase de sa définition (le
+ * reste au survol), le nom de code en petit, après, puis le contraste avec la voisine ; l'effet en mots et le texte qui
+ * suit, pour l'aperçu.
+ * @param {import('../roles/choix.js').RoleMontre} r @param {boolean} coche @param {string} [marque]
+ */
+const roleAChoisir = (r, coche, marque = '') => {
+  const couleur = r.valeur && r.valeur.startsWith('#') ? r.valeur : null;
+  const pastilleRole = couleur
+    ? `<svg class="pastille-role" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="0.5" y="0.5" width="19" height="19" rx="4" fill="${couleur}"/></svg>`
+    : `<span class="pastille-role taille">${esc(r.valeur ?? '')}</span>`;
+  const contraste = r.contraste === null ? '' : `<span class="contraste${r.contraste < r.seuil ? ' insuffisant' : ''}">${esc(`${ratio(r.contraste)}${r.contraste < r.seuil ? ' insuffisant' : ''}`)}</span>`;
+  const suit = r.suit ? `Le texte posé dessus suit : ${r.suit.role}${r.suit.contraste === null ? '' : `, ${ratio(r.suit.contraste)}`}.` : '';
+  return `<label class="role-choix" data-role="${esc(r.role)}" data-effet="${esc(r.effet)}" data-suit="${esc(suit)}"><input type="radio" name="role" value="${esc(r.role)}"${coche ? ' checked' : ''}>${pastilleRole}<span class="def"><span${r.reste ? ` title="${esc(r.reste)}"` : ''}>${esc(r.phrase)}</span> <small class="role">${esc(r.role)}</small>${marque ? ` <small class="marque-role">${esc(marque)}</small>` : ''}</span>${contraste}</label>`;
+};
+
+/** Le rôle montré, sans marque : sa phrase seule. @param {{ role: string, phrase: string, reste: string }} r @returns {import('../roles/choix.js').RoleMontre} */
+const sansValeur = (r) => ({ ...r, valeur: null, contraste: null, seuil: 4.5, effet: '', suit: null });
 
 /**
  * La chose en cours, seule (D114) : sa source, son nom, sa raison, ses rôles, ses gestes. Proposée : « Accepter » en
  * principal, « Choisir un autre rôle » replié. Rien de proposé : la liste ouverte, « Choisis un rôle ». Garder la valeur
- * d'aujourd'hui et « Plus tard » : toujours discrets. Le geste de groupe, s'il reste au moins deux propositions.
- * @param {Vue} v @param {Ligne} l
+ * d'aujourd'hui et « Plus tard » : toujours discrets. Le geste de groupe, s'il reste au moins deux propositions. Les
+ * rôles : les cinq du sens de la chose, le reste sous « Tous les rôles » (D115).
+ * @param {Vue} v @param {Ligne} l @param {{ montres: import('../roles/choix.js').RoleMontre[], autres: import('../roles/choix.js').RoleMontre[] }} choix
  */
-function panneau(v, l) {
+function panneau(v, l, choix) {
   const c = l.chose;
   const d = l.decision;
   const propose = proposeDe(l);
   const retenu = d && (d.geste === 'accepté' || d.geste === 'changé') ? d.role : propose;
   const etape = v.etape.cle;
-  const tous = rolesAuChoix(c.genre);
   const source = `${SOURCES[c.source]}${d?.geste === 'repris' ? ', reprise : rôle d’office' : ''}`;
+  const rangee = (/** @type {import('../roles/choix.js').RoleMontre[]} */ rs) => rs.map((r) => roleAChoisir(r, retenu === r.role, r.role === propose ? 'proposé' : '')).join('\n');
+  const autres = choix.montres.filter((r) => r.role !== propose);
+  const tous = choix.autres.length ? `<details class="tous"><summary>Tous les rôles (${choix.autres.length})</summary><fieldset class="roles"><legend>Les autres rôles, chacun avec sa définition</legend>${rangee(choix.autres)}</fieldset></details>` : '';
+  const entete = '<p class="entete-roles"><span>Rôle</span><span>Contraste</span></p>';
   const liste = propose
-    ? `<fieldset class="roles"><legend>${esc(d?.geste === 'repris' ? 'Le rôle d’office' : 'Le rôle proposé')}</legend>${tous
-        .filter((r) => r.role === propose)
-        .map((r) => roleAChoisir(r, retenu === r.role, 'proposé'))
-        .join('')}</fieldset>
-<details class="autre"${retenu && retenu !== propose ? ' open' : ''}><summary>Choisir un autre rôle</summary><fieldset class="roles"><legend>Les autres rôles, chacun avec sa définition</legend>${tous
-        .filter((r) => r.role !== propose)
-        .map((r) => roleAChoisir(r, retenu === r.role))
-        .join('\n')}</fieldset></details>`
-    : `<fieldset class="roles"><legend>Choisis un rôle</legend>${tous.map((r) => roleAChoisir(r, retenu === r.role)).join('\n')}</fieldset>`;
+    ? `<fieldset class="roles"><legend>${esc(d?.geste === 'repris' ? 'Le rôle d’office' : 'Le rôle proposé')}</legend>${entete}${rangee(choix.montres.filter((r) => r.role === propose))}</fieldset>
+<details class="autre"${retenu && retenu !== propose ? ' open' : ''}><summary>Choisir un autre rôle</summary><fieldset class="roles"><legend>Les plus proches</legend>${rangee(autres)}</fieldset>${tous}</details>`
+    : `<fieldset class="roles"><legend>Choisis un rôle</legend>${entete}${rangee(choix.montres)}</fieldset>${tous}`;
   const principal = propose ? 'Accepter' : retenu ? 'Valider' : 'Choisis un rôle';
   const deja = d && d.geste !== 'repris' ? `<p class="decision">${esc(`Décidé : ${dite(d)}`)}</p>` : '';
+  const montre = [...choix.montres, ...choix.autres].find((r) => r.role === retenu);
+  const suit = montre?.suit ? `Le texte posé dessus suit : ${montre.suit.role}${montre.suit.contraste === null ? '' : `, ${ratio(montre.suit.contraste)}`}.` : '';
+  const effets = `<p class="effet" aria-live="polite">${esc(montre?.effet ?? '')}</p>${c.genre === 'fond' || c.genre === 'aplat' ? `<p class="suit-texte">${esc(suit)}</p>` : ''}`;
   const g = v.groupes.find((x) => x.lignes.includes(l));
   const groupe =
     g && g.toutAccepter >= 2 && attendLigne(l)
       ? `<form method="post" action="/pages/roles"><input type="hidden" name="geste" value="tout-accepter"><input type="hidden" name="groupe" value="${esc(g.titre)}"><input type="hidden" name="etape" value="${esc(etape)}"><button type="submit" class="groupe">${esc(`Accepter les ${g.toutAccepter} propositions`)}</button><small>${esc(g.titre)}</small></form>`
       : '';
   return `<section class="panneau" aria-labelledby="t-chose"><p class="source">${esc(source)}</p><h2 id="t-chose">${pastille(c)}<span>${esc(c.nom)}</span></h2><p class="raison">${esc(raison(c))}</p>${deja}
-<form method="post" action="/pages/roles" class="decider"><input type="hidden" name="cle" value="${esc(c.cle)}"><input type="hidden" name="etape" value="${esc(etape)}">
-${liste}
+<form method="post" action="/pages/roles" class="decider"${propose ? ` data-propose="${esc(propose)}"` : ''}><input type="hidden" name="cle" value="${esc(c.cle)}"><input type="hidden" name="etape" value="${esc(etape)}">
+${liste}${effets}
 <div class="gestes"><button type="submit" name="geste" value="choisir" class="principal">${esc(principal)}</button><button type="submit" name="geste" value="hors" class="discret">Garder la valeur d’aujourd’hui</button><button type="submit" name="geste" value="plus-tard" class="discret">Plus tard</button></div></form>${groupe}</section>`;
 }
 
@@ -106,10 +130,183 @@ function ligne(l, i, ouverte, o) {
   return `<li class="chose${ouverte ? ' ouverte' : ''}${faite ? ' faite' : ''}"><a class="nom-chose" href="${esc(lien({ ...o, chose: l.chose.cle }))}"${ouverte ? ' aria-current="true"' : ''}><span class="rang-chose"${faite ? ' aria-label="fait"' : ''}>${faite ? '✓' : i + 1}</span>${pastille(l.chose)}<span class="nom-ligne">${esc(l.chose.nom)}</span>${etat ? `<span class="etat-chose">${esc(etat)}</span>` : ''}</a></li>`;
 }
 
+/** Une couleur en trois nombres, pour le repeint. @param {string | null | undefined} h @returns {[number, number, number] | null} */
+const rvb = (h) => (typeof h === 'string' && /^#[0-9a-f]{6}$/.test(h) ? [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)] : null);
+
 /**
- * La page à droite : sa capture, la chose ouverte encadrée ; avec les rôles, le nom du rôle de chaque chose de l'étape
- * posé sur sa première boîte. Autour de la chose, sauf si la page entière est demandée.
- * @param {Vue} v @param {{ captures: string, avec: boolean, entiere: boolean, marque: import('../roles/roles.js').Marque | null }} o
+ * Ce que l'aperçu repeint sur la page (D115) : les choses qui ont un rôle, d'office ou décidé, dans l'ordre (les fonds,
+ * les contours, puis les textes qui ne sont pas sur un fond repeint) ; la chose ouverte à part, avec la couleur de chacun
+ * de ses rôles. Un texte posé sur un fond repeint passe avec lui : le fond emmène son texte.
+ * @param {Vue} v @param {Chose[]} choses @param {Marque} marque @param {number} rang
+ * @param {Map<string, import('../roles/choix.js').RoleMontre>} montres  les rôles montrés de la chose ouverte
+ */
+function donneesDeLApercu(v, choses, marque, rang, montres) {
+  const ici = (/** @type {Chose} */ c) => c.boites.filter((b) => b.page === rang).map(({ x, y, l, h }) => ({ x, y, l, h }));
+  const ouverte = v.ouverte?.chose ?? null;
+  // Le rôle qui vaut pour chaque chose : décidé, sinon d'office ; rien pour ce qui attend.
+  const decisions = new Map(v.file.map((l) => [l.chose.cle, l.decision]));
+  const roleDe = (/** @type {Chose} */ c) => {
+    const d = decisions.get(c.cle);
+    if (d) return d.geste === 'accepté' || d.geste === 'changé' ? d.role : null;
+    return c.source === 'composant' || c.source === 'règle' ? c.role : null;
+  };
+  const surLaPage = choses.filter((c) => c !== ouverte && ici(c).length && c.genre !== 'style');
+  const fonds = surLaPage.filter((c) => (c.genre === 'fond' || c.genre === 'aplat') && marque.couleurs.get(String(roleDe(c))));
+  /** Le fond repeint, ou ouvert, sous un texte. @type {Map<string, Chose>} */
+  const fondDe = new Map();
+  for (const f of [...fonds, ...(ouverte && (ouverte.genre === 'fond' || ouverte.genre === 'aplat') ? [ouverte] : [])]) for (const t of textesPosesSur(f, choses)) fondDe.set(t.cle, f);
+  const valeurDuTexte = (/** @type {Chose} */ t, /** @type {string} */ roleDuFond) => {
+    const r = roleDe(t);
+    const d = decisions.get(t.cle);
+    if (r && !d?.suit) return marque.couleurs.get(r) ?? null;
+    const s = texteQuiSuit(roleDuFond, couleurDe(t), marque);
+    return s ? (marque.couleurs.get(s) ?? null) : null;
+  };
+  const etapes = [];
+  for (const f of fonds.sort((a, b) => ici(b).reduce((n, x) => n + x.l * x.h, 0) - ici(a).reduce((n, x) => n + x.l * x.h, 0))) {
+    const role = /** @type {string} */ (roleDe(f));
+    const texte = textesPosesSur(f, choses)[0] ?? null;
+    const dessus = ouverte && texte?.cle === ouverte.cle ? null : texte;
+    etapes.push({ cle: f.cle, boites: ici(f), vieux: rvb(couleurDe(f)), nouveau: rvb(marque.couleurs.get(role)), autre: rvb(texte ? couleurDe(texte) : null), autreNouveau: rvb(dessus ? valeurDuTexte(dessus, role) : null) });
+  }
+  for (const c of surLaPage) {
+    const role = roleDe(c);
+    const valeur = role ? marque.couleurs.get(role) : null;
+    if (!valeur || fonds.includes(c) || fondDe.has(c.cle)) continue;
+    if (c.genre === 'bordure') etapes.push({ cle: c.cle, boites: ici(c), vieux: rvb(couleurDe(c)), nouveau: rvb(valeur), autre: 'dominante' });
+    if (c.genre === 'paire') etapes.push({ cle: c.cle, boites: ici(c), vieux: rvb(couleurDe(c)), nouveau: rvb(valeur), autre: rvb(String(c.parametres.fond)) });
+  }
+  let o = null;
+  if (ouverte && ici(ouverte).length) {
+    const fond = fondDe.get(ouverte.cle);
+    const roles = Object.fromEntries([...montres].map(([k, r]) => [k, { nouveau: rvb(r.valeur), suit: rvb(r.suit?.valeur) }]));
+    const texte = textesPosesSur(ouverte, choses)[0] ?? null;
+    const decideAPart = texte && decisions.get(texte.cle) && !decisions.get(texte.cle)?.suit ? rvb(valeurDuTexte(texte, '')) : null;
+    o = {
+      cle: ouverte.cle,
+      genre: ouverte.genre,
+      boites: ici(ouverte),
+      vieux: rvb(couleurDe(ouverte)),
+      autre: ouverte.genre === 'bordure' ? 'dominante' : ouverte.genre === 'paire' ? rvb(String(ouverte.parametres.fond)) : rvb(texte ? couleurDe(texte) : null),
+      // Un texte sur un fond repeint : on change ce que le fond emmène, pas un repeint à part.
+      dansLeFond: fond ? etapes.findIndex((e) => e.cle === fond.cle) : -1,
+      texteDecide: decideAPart,
+      roles,
+    };
+  }
+  return { etapes, ouverte: o };
+}
+
+/**
+ * Le script de l'aperçu (D115), recopié dans la page : la capture dans une toile, repeinte à chaque rôle survolé, pris au
+ * clavier ou choisi ; « Avant » montre la capture telle quelle. Il change aussi l'effet en mots et le geste principal.
+ * @param {typeof repeindre} repeint
+ */
+function apercuClient(repeint) {
+  const d = JSON.parse(/** @type {HTMLElement} */ (document.getElementById('donnees-apercu')).textContent ?? '{}');
+  const svg = document.querySelector('svg.apercu');
+  const calque = svg?.querySelector('.repeints');
+  const note = document.querySelector('.note-apercu');
+  const form = /** @type {HTMLFormElement | null} */ (document.querySelector('form.decider'));
+  const principal = form?.querySelector('button.principal');
+  const effet = document.querySelector('.effet');
+  const suit = document.querySelector('.suit-texte');
+  let mode = 'apres';
+  /** @type {string | null} */
+  let survol = null;
+  const coche = () => /** @type {HTMLInputElement | null} */ (form?.querySelector('input[name=role]:checked'))?.value ?? null;
+  const image = new Image();
+  const toile = document.createElement('canvas');
+  const ctx = toile.getContext('2d', { willReadFrequently: true });
+  const rendre = () => {
+    if (!calque || !ctx || !image.naturalWidth) return;
+    calque.replaceChildren();
+    const role = survol ?? coche();
+    const r = role && d.ouverte ? d.ouverte.roles[role] : null;
+    if (effet && form) {
+      const l = role ? form.querySelector(`label[data-role="${role}"]`) : null;
+      effet.textContent = l?.getAttribute('data-effet') ?? '';
+      if (suit) suit.textContent = l?.getAttribute('data-suit') ?? '';
+    }
+    if (mode === 'avant') {
+      if (note) note.textContent = '';
+      return;
+    }
+    toile.width = image.naturalWidth;
+    toile.height = image.naturalHeight;
+    ctx.drawImage(image, 0, 0);
+    const etapes = d.etapes.map((/** @type {any} */ e) => ({ ...e }));
+    const o = d.ouverte;
+    /** @type {any} */
+    let propre = null;
+    if (o && r?.nouveau) {
+      if (o.dansLeFond >= 0) etapes[o.dansLeFond].autreNouveau = r.nouveau;
+      else propre = { ...o, nouveau: r.nouveau, autreNouveau: o.genre === 'paire' || o.genre === 'bordure' ? undefined : (o.texteDecide ?? r.suit ?? undefined) };
+    }
+    const touchees = [];
+    let refus = false;
+    for (const e of [...etapes, ...(propre ? [propre] : [])]) {
+      if (!e.vieux || !e.nouveau) continue;
+      for (const b of e.boites) {
+        if (b.l < 1 || b.h < 1) continue;
+        const px = ctx.getImageData(b.x, b.y, b.l, b.h);
+        const fait = repeint(px.data, e);
+        if (fait.repeint) {
+          ctx.putImageData(px, b.x, b.y);
+          touchees.push(b);
+        } else if (e === propre) refus = true;
+      }
+    }
+    if (note) note.textContent = o && o.genre === 'style' ? 'L’aperçu ne montre pas les tailles : seulement les couleurs.' : refus ? 'Pas d’aperçu ici : la chose porte une image ou un dégradé.' : '';
+    for (const b of touchees) {
+      const c = document.createElement('canvas');
+      c.width = b.l;
+      c.height = b.h;
+      c.getContext('2d')?.drawImage(toile, b.x, b.y, b.l, b.h, 0, 0, b.l, b.h);
+      const im = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+      for (const [k, x] of [['x', b.x], ['y', b.y], ['width', b.l], ['height', b.h]]) im.setAttribute(String(k), String(x));
+      im.setAttribute('href', c.toDataURL());
+      calque.append(im);
+    }
+  };
+  let attente = 0;
+  const bientot = () => {
+    cancelAnimationFrame(attente);
+    attente = requestAnimationFrame(rendre);
+  };
+  image.onload = bientot;
+  image.src = d.capture;
+  for (const b of document.querySelectorAll('.bascule-apercu button')) {
+    b.addEventListener('click', () => {
+      mode = b.getAttribute('data-mode') ?? 'apres';
+      for (const x of document.querySelectorAll('.bascule-apercu button')) x.setAttribute('aria-pressed', String(x === b));
+      const l = document.querySelector('.legende-apercu');
+      if (l) l.textContent = mode === 'avant' ? 'Aujourd’hui' : 'Aperçu, avec les rôles';
+      bientot();
+    });
+  }
+  document.querySelector('.bascule-apercu')?.removeAttribute('hidden');
+  if (form) {
+    const propose = form.getAttribute('data-propose');
+    const libelle = () => {
+      const c = coche();
+      if (principal) principal.textContent = c ? (c === propose ? 'Accepter' : 'Valider') : 'Choisis un rôle';
+    };
+    for (const l of form.querySelectorAll('label[data-role]')) {
+      const role = l.getAttribute('data-role');
+      l.addEventListener('mouseenter', () => ((survol = role), bientot()));
+      l.addEventListener('mouseleave', () => ((survol = null), bientot()));
+      l.addEventListener('focusin', () => ((survol = role), bientot()));
+      l.addEventListener('focusout', () => ((survol = null), bientot()));
+    }
+    form.addEventListener('change', () => (libelle(), bientot()));
+  }
+}
+
+/**
+ * La page à droite : la capture, la chose ouverte encadrée, et l'aperçu repeint par-dessus, avec « Avant » et « Après ».
+ * Autour de la chose, sauf si la page entière est demandée.
+ * @param {Vue} v @param {{ captures: string, entiere: boolean, marque: Marque | null, choses: Chose[], montres: Map<string, import('../roles/choix.js').RoleMontre> }} o
  */
 function apercu(v, o) {
   const p = v.etape.page;
@@ -117,36 +314,20 @@ function apercu(v, o) {
   if (!p || !cap) return '<p class="encart">Pas de capture de cette page : elle a été mesurée avant. Pour la voir ici, demande au chat de mesurer de nouveau ses pages.</p>';
   const W = cap.largeur;
   const H = cap.hauteur;
-  const boites = (/** @type {import('../roles/roles.js').Chose} */ c) => c.boites.filter((b) => b.page === p.rang);
+  const boites = (/** @type {Chose} */ c) => c.boites.filter((b) => b.page === p.rang);
   const ici = v.ouverte ? boites(v.ouverte.chose) : [];
   const h = Math.min(H, Math.round(W * 1.25));
   const centre = ici.length ? ici[0].y + ici[0].h / 2 : 0;
   const y0 = o.entiere || !ici.length ? 0 : Math.max(0, Math.min(H - h, Math.round(centre - h / 2)));
   const vue = o.entiere || !ici.length ? `0 0 ${W} ${H}` : `0 ${y0} ${W} ${h}`;
   const reperes = ici.map((b) => `<rect class="cadre-chose" x="${b.x}" y="${b.y}" width="${b.l}" height="${b.h}" vector-effect="non-scaling-stroke"/>`).join('');
-  let etiquettes = '';
-  if (o.avec) {
-    const fs = Math.round(W / 70);
-    const vus = new Set();
-    for (const l of [...v.groupes.flatMap((g) => g.lignes), ...v.deja]) {
-      const d = l.decision;
-      const role = d && (d.geste === 'accepté' || d.geste === 'changé' || d.geste === 'repris') ? d.role : d ? null : l.chose.role;
-      const b = boites(l.chose)[0];
-      if (!role || !b || vus.has(`${b.x},${b.y},${role}`)) continue;
-      vus.add(`${b.x},${b.y},${role}`);
-      const valeur = o.marque?.couleurs.get(role);
-      const dx = valeur ? fs * 1.2 : 0;
-      etiquettes += `<g><rect class="fond-etiquette" x="${b.x}" y="${b.y}" width="${Math.round(role.length * fs * 0.6 + dx + fs * 0.6)}" height="${Math.round(fs * 1.4)}"/>${valeur ? `<rect x="${b.x + Math.round(fs * 0.3)}" y="${b.y + Math.round(fs * 0.2)}" width="${fs}" height="${fs}" fill="${esc(valeur)}"/>` : ''}<text class="etiquette" x="${Math.round(b.x + fs * 0.3 + dx)}" y="${Math.round(b.y + fs * 1.05)}" font-size="${fs}">${esc(role)}</text></g>`;
-    }
-  }
-  const dit = o.avec
-    ? o.marque
-      ? '<p class="discret">Le nom du rôle de chaque chose, et sa couleur dans ta marque.</p>'
-      : '<p class="discret">Aucune marque saisie : la page montre le nom de chaque rôle, pas sa couleur.</p>'
-    : '';
   const chose = v.ouverte?.chose.cle ?? null;
-  const bascules = `<p class="bascules"><a href="${esc(lien({ etape: v.etape.cle, avec: !o.avec, entiere: o.entiere, chose }))}">${o.avec ? 'Sans les rôles' : 'Avec les rôles'}</a><a href="${esc(lien({ etape: v.etape.cle, avec: o.avec, entiere: !o.entiere, chose }))}">${o.entiere ? 'Autour de la chose' : 'La page entière'}</a></p>`;
-  return `${bascules}${dit}<svg class="apercu" viewBox="${vue}" role="img" aria-label="${esc(`La page ${p.nom}${ici.length ? ', la chose en cours encadrée' : ''}`)}"><image href="${esc(`${o.captures}/${cap.chemin}`)}" width="${W}" height="${H}"/>${reperes}${etiquettes}</svg>`;
+  const image = `${o.captures}/${cap.chemin}`;
+  const donnees = o.marque ? { capture: image, ...donneesDeLApercu(v, o.choses, o.marque, p.rang, o.montres) } : null;
+  const bascules = `<div class="bascules"><div class="bascule-apercu" hidden><button type="button" data-mode="avant" aria-pressed="false">Avant</button><button type="button" data-mode="apres" aria-pressed="true">Après</button></div><span class="legende-apercu">Aperçu, avec les rôles</span><a href="${esc(lien({ etape: v.etape.cle, entiere: !o.entiere, chose }))}">${o.entiere ? 'Autour de la chose' : 'La page entière'}</a></div>`;
+  const dit = '<p class="discret">Aperçu : la capture repeinte aux couleurs de ta marque, pas la page rendue. <span class="note-apercu" aria-live="polite"></span></p>';
+  const script = donnees ? `<script type="application/json" id="donnees-apercu">${JSON.stringify(donnees).replace(/</g, '\\u003c')}</script><script>${repeindre.toString()}\n(${apercuClient.toString()})(repeindre);</script>` : '';
+  return `${bascules}${dit}<svg class="apercu" viewBox="${vue}" role="img" aria-label="${esc(`La page ${p.nom}${ici.length ? ', la chose en cours encadrée' : ''}`)}"><image href="${esc(image)}" width="${W}" height="${H}"/><g class="repeints"></g>${reperes}</svg>${script}`;
 }
 
 /** « Déjà attribué » : replié, sauf demandé ; ouvert, les choses d'office par source, chacune reprenable. @param {Vue} v @param {boolean} ouvert */
@@ -204,11 +385,27 @@ a.cas:hover { border-color: var(--text-info); }
 .decider { display: flex; flex-direction: column; gap: var(--gap-between-blocks); }
 fieldset { display: flex; flex-direction: column; gap: var(--gap-within-component); margin: 0; padding: 0; border: 0; }
 legend { padding: 0 0 var(--gap-within-component); color: var(--text-secondary); ${style('body-small')} }
-.role-choix { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gap-within-component) var(--gap-between-blocks); padding: var(--gap-within-component) var(--padding-tag); border: var(--border-width-default) solid var(--border-subtle); border-radius: var(--border-radius-control); cursor: pointer; ${style('body-small')} }
+.role-choix { display: flex; align-items: center; gap: var(--gap-between-blocks); min-height: var(--height-control-medium); padding: var(--gap-within-component) var(--padding-tag); border: var(--border-width-default) solid var(--border-subtle); border-radius: var(--border-radius-control); cursor: pointer; ${style('body-small')} }
+.role-choix:hover { border-color: var(--border-default); }
+.role-choix input { margin: 0; }
+.pastille-role { flex: none; }
+.pastille-role rect { stroke: var(--border-default); }
+.pastille-role.taille { color: var(--text-secondary); }
+.def { flex: auto; min-width: 0; }
+.def small { display: inline; }
+.contraste { flex: none; color: var(--text-secondary); }
+.contraste.insuffisant { color: var(--text-error); }
+.entete-roles { display: flex; justify-content: space-between; padding: 0 var(--padding-tag); color: var(--text-secondary); ${style('body-small')} }
+.effet { color: var(--text-default); ${style('label')} }
+.suit-texte { color: var(--text-secondary); ${style('body-small')} }
+.effet:empty, .suit-texte:empty { display: none; }
+.tous summary { color: var(--text-info); cursor: pointer; ${style('body-small')} }
+.tous > fieldset { padding-top: var(--gap-between-blocks); }
 .role-choix:has(input:checked) { border-color: var(--text-info); background: var(--background-subtle); }
 .role-choix span[title] { text-decoration: underline dotted; }
 .marque-role { color: var(--text-secondary); }
 .autre summary, .deja summary { color: var(--text-info); cursor: pointer; ${style('label')} }
+.autre { display: flex; flex-direction: column; gap: var(--gap-between-blocks); }
 .autre > fieldset { padding-top: var(--gap-between-blocks); }
 .gestes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-between-blocks); }
 .gestes .principal { flex: auto; }
@@ -238,19 +435,23 @@ button.groupe { width: 100%; }
 .fin, .sans-marque { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-between-blocks); padding: var(--padding-component); border-radius: var(--border-radius-surface); background: var(--background-subtle); }
 .suivante { display: inline-flex; align-items: center; min-height: var(--height-control-medium); padding: 0 var(--padding-component); border-radius: var(--border-radius-control); background: var(--background-interactive-strong); color: var(--text-on-interactive); text-decoration: none; ${style('label')} }
 .suivante:hover { background: var(--background-interactive-strong-hover); }
-.bascules { display: flex; flex-wrap: wrap; gap: var(--gap-between-components); ${style('label')} }
+.bascules { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-between-components); ${style('label')} }
 .bascules a { color: var(--text-info); }
+.bascule-apercu { display: flex; padding: var(--gap-within-component); border: var(--border-width-default) solid var(--border-subtle); border-radius: var(--border-radius-control); }
+.bascule-apercu[hidden] { display: none; }
+.bascule-apercu button { border-color: transparent; background: none; color: var(--text-secondary); }
+.bascule-apercu button[aria-pressed="true"] { background: var(--background-subtle); color: var(--text-default); }
+.legende-apercu { color: var(--text-secondary); }
+.note-apercu { color: var(--text-warning); }
 .apercu { display: block; width: 100%; height: auto; border: var(--border-width-default) solid var(--border-subtle); border-radius: var(--border-radius-control); }
 .cadre-chose { fill: none; stroke: var(--text-info); stroke-width: var(--border-width-focus); }
-.fond-etiquette { fill: var(--background-app); }
-.etiquette { fill: var(--text-default); font-family: monospace; }
-a:focus-visible, summary:focus-visible, .role-choix:has(input:focus-visible) { outline: var(--border-width-focus) solid var(--text-info); outline-offset: var(--offset-focus); }
+a:focus-visible, summary:focus-visible, .bascule-apercu button:focus-visible, .role-choix:has(input:focus-visible) { outline: var(--border-width-focus) solid var(--text-info); outline-offset: var(--offset-focus); }
 `;
 
 /**
  * Les compteurs, en deux groupes (D114) : à décider (à toi, proposé), chacun mène à sa première chose qui attend ; déjà
  * attribué (règle, composant), chacun ouvre « Déjà attribué », avec combien changent l'aspect.
- * @param {Vue} v @param {{ etape: string, avec: boolean, entiere: boolean }} o
+ * @param {Vue} v @param {{ etape: string, entiere: boolean }} o
  */
 function compteurs(v, o) {
   const premiere = (/** @type {string} */ source) => v.file.find((l) => attendLigne(l) && l.chose.source === source)?.chose.cle ?? null;
@@ -278,14 +479,23 @@ function dernier(v) {
 /**
  * L'écran de la revue par rôle.
  * @param {Vue} v
- * @param {{ produit: string, fil: string, captures: string, marque: import('../roles/roles.js').Marque | null, avec: boolean, entiere?: boolean, deja?: boolean, erreur?: string | null }} o
+ * @param {{ produit: string, fil: string, captures: string, marque: Marque | null, entiere?: boolean, deja?: boolean, erreur?: string | null, choses?: Chose[] }} o
  *   captures : l'adresse du dossier de la mesure (`/sorties/…`) ; marque : les valeurs des rôles de la marque saisie ;
- *   deja : « Déjà attribué » ouvert
+ *   deja : « Déjà attribué » ouvert ; choses : toutes celles de la mesure, pour les textes posés sur un fond
  */
 export function ecranDeLaRevueParRole(v, o) {
   const etape = v.etape.cle;
-  const opts = { etape, avec: o.avec, entiere: o.entiere ?? false };
-  const pages = `<nav class="pages-revue" aria-label="Les étapes de la revue">${v.etapes.map((x) => (x.cle === etape ? `<span aria-current="page">${esc(x.titre)}</span>` : `<a href="${esc(lien({ etape: x.cle, avec: o.avec }))}">${esc(x.titre)}</a>`)).join('')}</nav>`;
+  const choses = o.choses ?? v.file.map((l) => l.chose);
+  // Les rôles de la chose ouverte, chacun par sa couleur dans la marque (D115) ; sans marque, leur phrase seule.
+  const ouv = v.ouverte;
+  const choix = ouv
+    ? o.marque
+      ? rolesPourLaChose(ouv.chose, o.marque, { propose: proposeDe(ouv), texteDessus: couleurDe(textesPosesSur(ouv.chose, choses)[0] ?? null) })
+      : { montres: rolesAuChoix(ouv.chose.genre).map(sansValeur), autres: [] }
+    : { montres: [], autres: [] };
+  const montres = new Map([...choix.montres, ...choix.autres].map((r) => [r.role, r]));
+  const opts = { etape, entiere: o.entiere ?? false };
+  const pages = `<nav class="pages-revue" aria-label="Les étapes de la revue">${v.etapes.map((x) => (x.cle === etape ? `<span aria-current="page">${esc(x.titre)}</span>` : `<a href="${esc(lien({ etape: x.cle }))}">${esc(x.titre)}</a>`)).join('')}</nav>`;
   const a = v.avancement;
   const avancement = `<p class="avancement"><progress max="${Math.max(1, a.total)}" value="${a.faites}" aria-label="Choses tranchées sur l’étape"></progress><span>${a.faites} / ${a.total}</span></p>`;
   const ouverte = v.ouverte?.chose.cle;
@@ -297,7 +507,7 @@ export function ecranDeLaRevueParRole(v, o) {
     phrase: v.etape.gabarit ? 'Le gabarit · vaut pour toutes les pages' : `Page ${v.etape.numero} sur ${v.etape.total} · ${v.etape.nom}`,
     sousTete: `<div class="tete-revue">${pages}${avancement}</div>`,
     fil: o.fil,
-    corps: `<div class="ecran-revue"><section class="file" aria-label="La file">${compteurs(v, opts)}${erreur}${v.ouverte ? panneau(v, v.ouverte) : fin(v)}${dernier(v)}${file}${deja(v, o.deja ?? false)}</section><section class="colonne-page" aria-label="La page">${apercu(v, { captures: o.captures, avec: o.avec, entiere: o.entiere ?? false, marque: o.marque })}</section></div>`,
+    corps: `<div class="ecran-revue"><section class="file" aria-label="La file">${compteurs(v, opts)}${erreur}${v.ouverte ? panneau(v, v.ouverte, choix) : fin(v)}${dernier(v)}${file}${deja(v, o.deja ?? false)}</section><section class="colonne-page" aria-label="La page">${apercu(v, { captures: o.captures, entiere: o.entiere ?? false, marque: o.marque, choses, montres })}</section></div>`,
     regles: REGLES,
   });
 }
@@ -316,7 +526,7 @@ function marqueDe(site) {
 }
 
 /**
- * L'écran servi sur `/roles`, avec les paramètres de son adresse (etape, chose, avec, entiere, erreur) ; null quand
+ * L'écran servi sur `/roles`, avec les paramètres de son adresse (etape, chose, entiere, deja, erreur) ; null quand
  * aucune mesure n'a ses rôles relevés.
  * @param {import('./etat.js').Etat} e @param {URLSearchParams} q
  */
@@ -335,7 +545,7 @@ export function revueServie(e, q) {
   const marque = marqueDe(r.site);
   if (!marque) return ecranSansMarque(e);
   const v = vueDeLaRevue(roles, lireDecisionsRoles(r.decisions), { etape: q.get('etape') ?? undefined, chose: q.get('chose') ?? undefined });
-  return ecranDeLaRevueParRole(v, { produit: e.produit, fil: filDe(e, 'Revue par rôle'), captures: r.captures, marque, avec: q.get('avec') === '1', entiere: q.get('entiere') === '1', deja: q.get('deja') === '1', erreur: q.get('erreur') });
+  return ecranDeLaRevueParRole(v, { produit: e.produit, fil: filDe(e, 'Revue par rôle'), captures: r.captures, marque, choses: roles.choses, entiere: q.get('entiere') === '1', deja: q.get('deja') === '1', erreur: q.get('erreur') });
 }
 
 /**
@@ -364,6 +574,6 @@ export function gesteDeLaRevue(e, champs) {
   if (!r) return '/';
   // Annuler revient sur la chose défaite ; un refus garde la chose ouverte.
   const defaite = champs.geste === 'annuler' ? (lireDecisionsRoles(r.decisions).dernier?.cles[0] ?? null) : null;
-  const refus = deciderRole(r.decisions, lireJson(r.roles), champs);
+  const refus = deciderRole(r.decisions, lireJson(r.roles), champs, marqueDe(r.site));
   return `${lien({ etape: champs.etape ?? '', chose: defaite ?? (refus ? (champs.cle ?? null) : null) })}${refus ? `&erreur=${encodeURIComponent(refus)}` : ''}`;
 }

@@ -14,14 +14,15 @@
  *     défait, une fois.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { COMMUN } from '../tokens/resolver.js';
-import { flattenTokens } from '../tokens/roles.js';
+import { rolesAuChoix, texteQuiSuit, textesPosesSur } from './choix.js';
 
 /** @typedef {import('./roles.js').Roles} Roles */
 /** @typedef {import('./roles.js').Chose} Chose */
 /** @typedef {'accepté' | 'changé' | 'hors système' | 'plus tard' | 'repris'} Geste */
-/** @typedef {{ geste: Geste, role: string | null, nom: string }} Decision  nom : celui de la chose, pour qui lit le fichier */
+/**
+ * @typedef {{ geste: Geste, role: string | null, nom: string, suit?: string }} Decision  nom : celui de la chose, pour qui lit
+ *   le fichier ; suit : la clé du fond que ce texte suit, par la paire (D115)
+ */
 /** @typedef {{ cles: string[], avant: Record<string, Decision | null>, texte: string }} Dernier  le dernier geste, pour « Annuler » */
 /** @typedef {{ decisions: Record<string, Decision>, dernier?: Dernier | null }} Decisions  par clé de chose ; dernier : le dernier geste */
 /** @typedef {{ chose: Chose, decision: Decision | null }} Ligne */
@@ -45,33 +46,6 @@ import { flattenTokens } from '../tokens/roles.js';
 
 /** Le fichier des décisions, dans les sorties de la partie. */
 export const DECISIONS_ROLES = 'decisions-roles.json';
-
-const PREFIXES = /** @type {Record<string, string>} */ ({ paire: 'text.', fond: 'background.', aplat: 'background.', bordure: 'border.', style: 'typography.' });
-/** Les rôles qui ne se choisissent pas ici : les états (non relevés, D112) et ceux d'une seule pièce (NM4). */
-const HORS_CHOIX = /\.(hover|pressed)$|disabled|focus|avatar|initials/;
-
-/** @type {{ role: string, phrase: string, reste: string }[] | null} */
-let tous = null;
-
-/**
- * Les rôles qu'on peut donner à une chose de ce genre, chacun avec la première phrase de sa définition (`$description`),
- * le reste à part, pour le survol.
- * @param {Chose['genre']} genre
- */
-export function rolesAuChoix(genre) {
-  tous ??= [...flattenTokens(JSON.parse(readFileSync(join(COMMUN, 'semantique.tokens.json'), 'utf8')))]
-    .filter(([k, v]) => !k.includes('$') && typeof v?.$description === 'string' && !HORS_CHOIX.test(k))
-    .map(([k, v]) => ({ role: k, ...coupe(v.$description) }));
-  return tous.filter((r) => r.role.startsWith(PREFIXES[genre]));
-}
-
-/** La première phrase d'une définition, et le reste : on coupe au premier point ou point-virgule suivi d'un blanc. @param {string} d */
-function coupe(d) {
-  const i = d.search(/[.;]\s/);
-  if (i < 0) return { phrase: d, reste: '' };
-  const reste = d.slice(i + 1).trim();
-  return { phrase: `${d.slice(0, i).trimEnd()}.`, reste: reste.charAt(0).toUpperCase() + reste.slice(1) };
-}
 
 /** Les décisions d'une partie ; aucune si le fichier n'existe pas. @param {string} fichier @returns {Decisions} */
 export function lireDecisionsRoles(fichier) {
@@ -159,9 +133,10 @@ export function vueDeLaRevue(roles, d, o = {}) {
  * @param {{ geste?: string, cle?: string, role?: string, groupe?: string, etape?: string }} g
  *   geste : accepter, choisir (avec role ; le rôle proposé est accepté), hors, plus-tard, reprendre (une chose d'office),
  *   tout-accepter (avec groupe et etape), annuler (le dernier geste)
+ * @param {import('./roles.js').Marque | null} [marque]  pour le texte qui suit un fond : le plus proche de celui d'aujourd'hui
  * @returns {string | null}
  */
-export function deciderRole(fichier, roles, g) {
+export function deciderRole(fichier, roles, g, marque = null) {
   const d = lireDecisionsRoles(fichier);
   /** Garde les décisions, avec le geste et ce qu'il remplace. @param {Chose[]} choses @param {(c: Chose) => Decision} decision @param {string} texte */
   const garder = (choses, decision, texte) => {
@@ -192,8 +167,24 @@ export function deciderRole(fichier, roles, g) {
   if (!c) return 'Cette chose n’est plus dans la mesure : la page a été mesurée de nouveau.';
   const avant = d.decisions[c.cle];
   const propose = avant?.geste === 'repris' ? avant.role : c.role;
+  // Un fond et son texte, une décision (D115) : un rôle donné au fond emmène les textes posés dessus, par la paire, sauf
+  // ceux qu'on a déjà tranchés à part.
+  const suiveurs = textesPosesSur(c, roles.choses).filter((t) => {
+    const x = d.decisions[t.cle];
+    return !x || x.geste === 'repris' || x.suit === c.cle;
+  });
   /** @param {Geste} geste @param {string | null} role @param {string} dit */
-  const poser = (geste, role, dit) => garder([c], () => ({ geste, role, nom: c.nom }), `${c.nom} : ${dit}.`);
+  const poser = (geste, role, dit) => {
+    const texte = new Map(role ? suiveurs.map((x) => [x, texteQuiSuit(role, String(x.parametres.texte), marque)]) : []);
+    const suivent = suiveurs.filter((x) => texte.get(x));
+    /** @param {Chose} x @returns {Decision} */
+    const decision = (x) => {
+      if (x === c) return { geste, role, nom: c.nom };
+      const r = /** @type {string} */ (texte.get(x));
+      return { geste: r === x.role ? 'accepté' : 'changé', role: r, nom: x.nom, suit: c.cle };
+    };
+    return garder([c, ...suivent], decision, `${c.nom} : ${dit}${suivent.length ? `, ${suivent.length > 1 ? 'ses textes suivent' : 'son texte suit'}` : ''}.`);
+  };
   switch (g.geste) {
     case 'accepter':
       return propose ? poser('accepté', propose, `${propose}, accepté`) : `${c.nom} : rien à accepter, aucun rôle n’est proposé.`;
