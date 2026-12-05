@@ -190,6 +190,8 @@ function donneesDeLApercu(v, choses, marque, rang, montres) {
       autre: ouverte.genre === 'bordure' ? 'dominante' : ouverte.genre === 'paire' ? rvb(String(ouverte.parametres.fond)) : rvb(texte ? couleurDe(texte) : null),
       // Un texte sur un fond repeint : on change ce que le fond emmène, pas un repeint à part.
       dansLeFond: fond ? etapes.findIndex((e) => e.cle === fond.cle) : -1,
+      // Un texte posé sur une image : la mesure le sait, rien n'est repeint.
+      image: ouverte.genre === 'paire' && ouverte.parametres.fond === 'image',
       texteDecide: decideAPart,
       roles,
     };
@@ -239,7 +241,7 @@ function apercuClient(repeint) {
     const o = d.ouverte;
     /** @type {any} */
     let propre = null;
-    if (o && r?.nouveau) {
+    if (o && r?.nouveau && !o.image) {
       if (o.dansLeFond >= 0) etapes[o.dansLeFond].autreNouveau = r.nouveau;
       else propre = { ...o, nouveau: r.nouveau, autreNouveau: o.genre === 'paire' || o.genre === 'bordure' ? undefined : (o.texteDecide ?? r.suit ?? undefined) };
     }
@@ -250,14 +252,14 @@ function apercuClient(repeint) {
       for (const b of e.boites) {
         if (b.l < 1 || b.h < 1) continue;
         const px = ctx.getImageData(b.x, b.y, b.l, b.h);
-        const fait = repeint(px.data, e);
+        const fait = repeint(px.data, e, b.l);
         if (fait.repeint) {
           ctx.putImageData(px, b.x, b.y);
           touchees.push(b);
         } else if (e === propre) refus = true;
       }
     }
-    if (note) note.textContent = o && o.genre === 'style' ? 'L’aperçu ne montre pas les tailles : seulement les couleurs.' : refus ? 'Pas d’aperçu ici : la chose porte une image ou un dégradé.' : '';
+    if (note) note.textContent = o && o.genre === 'style' ? 'L’aperçu ne montre pas les tailles : seulement les couleurs.' : refus || o?.image ? 'Pas d’aperçu ici : la chose porte une image ou un dégradé.' : '';
     for (const b of touchees) {
       const c = document.createElement('canvas');
       c.width = b.l;
@@ -325,7 +327,8 @@ function apercu(v, o) {
   const image = `${o.captures}/${cap.chemin}`;
   const donnees = o.marque ? { capture: image, ...donneesDeLApercu(v, o.choses, o.marque, p.rang, o.montres) } : null;
   const bascules = `<div class="bascules"><div class="bascule-apercu" hidden><button type="button" data-mode="avant" aria-pressed="false">Avant</button><button type="button" data-mode="apres" aria-pressed="true">Après</button></div><span class="legende-apercu">Aperçu, avec les rôles</span><a href="${esc(lien({ etape: v.etape.cle, entiere: !o.entiere, chose }))}">${o.entiere ? 'Autour de la chose' : 'La page entière'}</a></div>`;
-  const dit = '<p class="discret">Aperçu : la capture repeinte aux couleurs de ta marque, pas la page rendue. <span class="note-apercu" aria-live="polite"></span></p>';
+  const tiers = p.consentement ? '<p class="discret">Une fenêtre de consentement aux cookies est laissée de côté : posée par un tiers, elle n’est pas à revoir.</p>' : '';
+  const dit = `<p class="discret">Aperçu : la capture repeinte aux couleurs de ta marque, pas la page rendue. <span class="note-apercu" aria-live="polite"></span></p>${tiers}`;
   const script = donnees ? `<script type="application/json" id="donnees-apercu">${JSON.stringify(donnees).replace(/</g, '\\u003c')}</script><script>${repeindre.toString()}\n(${apercuClient.toString()})(repeindre);</script>` : '';
   return `${bascules}${dit}<svg class="apercu" viewBox="${vue}" role="img" aria-label="${esc(`La page ${p.nom}${ici.length ? ', la chose en cours encadrée' : ''}`)}"><image href="${esc(image)}" width="${W}" height="${H}"/><g class="repeints"></g>${reperes}</svg>${script}`;
 }

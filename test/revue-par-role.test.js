@@ -43,6 +43,12 @@
  *   RP17 l'effet en mots : « De bleu à blanc », par le nom de chaque couleur ;
  *   RP18 un fond et son texte, une décision : le fond choisi emmène le texte posé dessus, par la paire ; un texte tranché
  *        à part ne bouge pas ; « Annuler » défait les deux ; le style d'office ne fait pas de ligne.
+ * Des noms et des raisons qui se distinguent (D116) :
+ *   RP19 deux choses d'une même étape ne portent jamais le même nom : un fond sans texte à lui se nomme par le texte
+ *        posé dessus, sinon par sa couleur ;
+ *   RP20 la raison d'une chose à décider dit ce que le choix change, en mots de designer, jamais « à confirmer » ;
+ *   RP21 une fenêtre de consentement aux cookies, posée par un tiers, n'est pas à revoir : aucune de ses choses n'est
+ *        dans la revue, la page en compte les éléments, et l'écran le dit.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -144,8 +150,8 @@ test('RP1 l’écran est lu dans roles.json : ses chiffres, sa file dans l’ord
   assert.ok(texte(pb).includes(bouton.raison));
   const toi = file(1).find((c) => c.source === 'à toi');
   assert.ok(toi && /À toi, sans proposition/.test(panneauDe(ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 1, chose: toi.cle })))), 'une chose à toi');
-  // Sans texte à elle, une chose se nomme par l'endroit et le genre : « Contenu, fond ».
-  assert.ok(roles.choses.some((c) => c.genre === 'aplat' && c.nom === 'Contenu, fond'));
+  // Sans texte à elle, une chose se nomme par l'endroit, le genre et le texte posé dessus (D116).
+  assert.ok(roles.choses.some((c) => c.genre === 'aplat' && c.nom === 'Contenu, fond sous « Offre de bienvenue »'));
   // Un fond avec son texte : le texte posé dans l'encart se tranche avec les aplats ; un texte sur le fond de la page, non.
   const groupeDe = (/** @type {string} */ debut) => roles.choses.find((c) => c.genre === 'paire' && c.nom.startsWith(debut))?.groupe;
   assert.equal(groupeDe('Contenu, texte « Offre de bienvenue »'), 'Aplats et leurs textes');
@@ -520,6 +526,19 @@ test('RP16 l’effet sur la page : l’aperçu repeint, Avant et Après, en prop
   assert.equal(repeindre(degrade, { vieux: [120, 0, 135], nouveau: rouge, autre: null }).repeint, false);
   assert.deepEqual([...degrade], avant);
   assert.match(h, /Pas d’aperçu ici : la chose porte une image ou un dégradé\./);
+  // Un fond qu'une photo couvre en partie (D116) : repeint autour d'elle ; dans la photo, une tache de sa teinte, bordée
+  // d'autres couleurs, ne bouge pas. Une région de 5 sur 5 : le bord orange, la photo au milieu, sa tache au centre.
+  const orange = /** @type {[number, number, number]} */ ([255, 176, 128]);
+  const bleu = [30, 60, 160];
+  const region = Array.from({ length: 25 }, (_, k) => {
+    const [x, y] = [k % 5, Math.floor(k / 5)];
+    return x === 0 || y === 0 || x === 4 || y === 4 ? [...orange, 255] : x === 2 && y === 2 ? [250, 180, 130, 255] : [...bleu, 255];
+  });
+  const couvert = new Uint8ClampedArray(region.flat());
+  assert.equal(repeindre(couvert, { vieux: orange, nouveau: rouge, autre: null }, 5).repeint, true);
+  assert.deepEqual([...couvert.slice(0, 3)], rouge, 'le bord, repeint');
+  assert.deepEqual([...couvert.slice(48, 51)], [250, 180, 130], 'la tache de la photo, à sa teinte, ne bouge pas');
+  assert.deepEqual([...couvert.slice(24, 27)], bleu, 'la photo ne bouge pas');
 });
 
 test('RP17 l’effet en mots : de quelle couleur à quelle couleur', () => {
@@ -557,4 +576,37 @@ test('RP18 un fond et son texte, une décision : le texte suit par la paire, mod
   assert.deepEqual([d[texte.cle].role, d[texte.cle].suit], ['text.on-accent', undefined]);
   // Le style d'un texte, quand il est d'office, n'est pas une ligne de la file.
   for (const k of [1, 2, 'gabarit']) for (const l of vueDeLaRevue(roles, { decisions: {} }, { etape: /** @type {any} */ (k) }).file) assert.ok(!(l.chose.genre === 'style' && (l.chose.source === 'composant' || l.chose.source === 'règle')));
+});
+
+test('RP19 deux choses d’une étape ne portent jamais le même nom', () => {
+  for (const k of ['gabarit', 1, 2]) {
+    const v = vueDeLaRevue(roles, { decisions: {} }, { etape: /** @type {any} */ (k) });
+    const noms = [...v.file, ...v.deja].map((l) => l.chose.nom);
+    assert.deepEqual(noms.filter((n, i) => noms.indexOf(n) !== i), [], `étape ${k}`);
+  }
+  assert.ok(roles.choses.some((c) => c.genre === 'aplat' && c.nom === 'Contenu, fond sous « Fermé le lundi. »'));
+});
+
+test('RP20 la raison d’une chose à décider dit ce que le choix change, jamais « à confirmer »', () => {
+  const table = JSON.parse(readFileSync(join(process.cwd(), 'tokens', 'commun', 'roles-des-composants.json'), 'utf8'));
+  const raisons = [
+    ...Object.values(table.composants).flatMap((/** @type {any} */ c) => Object.values(c.parties).filter((/** @type {any} */ p) => p.source === 'proposé').map((/** @type {any} */ p) => p.raison)),
+    ...roles.choses.filter((c) => c.source === 'proposé' || c.source === 'à toi').map((c) => c.raison),
+  ];
+  for (const r of raisons) {
+    assert.doesNotMatch(r, /à confirmer|se lit comme un libellé/, r);
+    assert.match(r, / ; | : /, `${r} : deux membres, la chose et ce que le choix change`);
+  }
+  assert.equal(table.composants.Link.parties.menu.raison, 'la place dans le menu suffit à dire qu’il se clique ; la couleur d’action reste pour les liens dans un texte');
+});
+
+test('RP21 une fenêtre de consentement aux cookies n’est pas à revoir', () => {
+  const p2 = roles.pages[1];
+  // Elle ne dit pas « cookie » : elle parle d'informations personnelles et offre de tout refuser.
+  const dedans = releve.elements.filter((/** @type {any} */ e) => e.page === p2.rang && /informations personnelles|Tout accepter|Tout refuser/.test(e.extrait));
+  assert.ok(dedans.length >= 3, 'le relevé voit la fenêtre');
+  assert.ok(!roles.choses.some((c) => /informations personnelles|Tout accepter|Tout refuser/.test(c.exemple)), 'aucune chose de la fenêtre');
+  assert.ok(/** @type {any} */ (p2).consentement >= 3, 'la page compte ses éléments');
+  const h = ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 2 }));
+  assert.match(texte(h), /Une fenêtre de consentement aux cookies est laissée de côté : posée par un tiers, elle n’est pas à revoir\./);
 });

@@ -28,6 +28,7 @@ import { comptee, gabarit, occurrence } from '../composants/pieces.js';
 import { appliquerClassement } from '../composants/classement.js';
 import { COMMUN } from '../tokens/resolver.js';
 import { flattenTokens, loadRoles, resolveRoles, resoudreAlias } from '../tokens/roles.js';
+import { nomDeCouleur } from './choix.js';
 
 /** @typedef {'composant' | 'règle' | 'proposé' | 'à toi'} Source */
 /**
@@ -54,6 +55,7 @@ import { flattenTokens, loadRoles, resolveRoles, resoudreAlias } from '../tokens
  * @property {string[]} pages
  * @property {number} fois
  * @property {string} exemple
+ * @property {string} [voisin]          pour un fond ou un contour sans texte à lui, le premier texte posé dans sa boîte (D116)
  * @property {boolean} gabarit           tous ses éléments sont du gabarit : comptée une fois, hors des pages
  * @property {Aspect | null} aspect     d'office seulement ; null pour une chose proposée ou à toi
  * @property {string} cle               l'emploi et ses paramètres : la même chose d'une mesure à l'autre (D113)
@@ -70,8 +72,9 @@ import { flattenTokens, loadRoles, resolveRoles, resoudreAlias } from '../tokens
  *   d'une marque : couleur de chaque rôle, taille de chaque style de texte, et ses pas de taille, croissants
  * @typedef {{ choses: number, composant: number, regle: number, propose: number, aToi: number }} Compte
  *
- * @typedef {Compte & { rang: number, nom: string, adresse: string, nonLus: number, capture: import('../composants/constat.js').CaptureDePage | null }} PageDeRoles
- *   rang : dans les pages de la mesure ; capture : la page entière (D113), null pour une mesure d'avant
+ * @typedef {Compte & { rang: number, nom: string, adresse: string, nonLus: number, consentement?: number, capture: import('../composants/constat.js').CaptureDePage | null }} PageDeRoles
+ *   rang : dans les pages de la mesure ; capture : la page entière (D113), null pour une mesure d'avant ; consentement :
+ *   les éléments d'une fenêtre de consentement aux cookies, laissés de côté (D116)
  * @typedef {{ releves: boolean, gabarit: Compte, pages: PageDeRoles[], choses: Chose[] }} Roles
  */
 
@@ -155,10 +158,19 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
   const choses = new Map();
   /** @type {Map<number, number>} */
   const nonLus = new Map();
+  /** Les éléments d'une fenêtre de consentement, par page. @type {Map<number, number>} */
+  const consentement = new Map();
   /** @type {Map<Element, number>} */
   const ordreDe = new Map(releve.elements.map((e, k) => [e, k]));
   // Les aplats et leur boîte : un texte dans la boîte d'un aplat de sa couleur se tranche avec lui (D113).
-  const aplatsVus = releve.elements.filter((e) => e.fond && e.boite && dE(e.fond.couleur, e.fond.sous) >= 5);
+  const aplatsVus = releve.elements.filter((e) => e.fond && e.boite && !e.consentement && dE(e.fond.couleur, e.fond.sous) >= 5);
+  /** Le premier texte posé dans la boîte d'un élément, pour nommer un fond ou un contour sans texte à lui (D116). @param {Element} e */
+  const texteDedans = (e) => {
+    const b = e.boite;
+    if (!b) return '';
+    const x = releve.elements.find((t) => t !== e && t.page === e.page && t.extrait && t.boite && t.boite.x >= b.x && t.boite.y >= b.y && t.boite.x + t.boite.l <= b.x + b.l && t.boite.y + t.boite.h <= b.y + b.h);
+    return x?.extrait ?? '';
+  };
   /** @param {Element} e @param {string} fond */
   const surUnAplat = (e, fond) =>
     !!e.boite &&
@@ -171,7 +183,7 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
   const surAplat = new Set();
   /**
    * @param {Element} e @param {unknown[]} cle
-   * @param {Omit<Chose, 'page' | 'premiere' | 'pages' | 'fois' | 'exemple' | 'gabarit' | 'aspect' | 'cle' | 'nom' | 'groupe' | 'ordre' | 'rangs' | 'boites'>} c
+   * @param {Omit<Chose, 'page' | 'premiere' | 'pages' | 'fois' | 'exemple' | 'voisin' | 'gabarit' | 'aspect' | 'cle' | 'nom' | 'groupe' | 'ordre' | 'rangs' | 'boites'>} c
    */
   const poser = (e, cle, c) => {
     const k = JSON.stringify(cle);
@@ -188,14 +200,18 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
       if (!deja.exemple && e.extrait) deja.exemple = e.extrait;
       return;
     }
-    choses.set(k, { ...c, page: nom, premiere: e.page, pages: [nom], fois: 1, exemple: e.extrait, gabarit: estGabarit.get(e) === true, aspect: null, cle: k, nom: '', groupe: '', ordre: ordreDe.get(e) ?? 0, rangs: [e.page], boites: boite });
+    const voisin = !e.extrait && (c.genre === 'aplat' || c.genre === 'fond' || c.genre === 'bordure') ? texteDedans(e) : '';
+    choses.set(k, { ...c, page: nom, premiere: e.page, pages: [nom], fois: 1, exemple: e.extrait, voisin, gabarit: estGabarit.get(e) === true, aspect: null, cle: k, nom: '', groupe: '', ordre: ordreDe.get(e) ?? 0, rangs: [e.page], boites: boite });
   };
   /** @param {Partie | undefined} p @param {'fond' | 'texte' | 'bordure' | 'style'} champ */
   const deLaTable = (p, champ) =>
-    p?.[champ] ? { source: /** @type {Source} */ (p.source), role: /** @type {string} */ (p[champ]), regle: null, raison: p.raison } : { source: /** @type {Source} */ ('à toi'), role: null, regle: null, raison: 'le composant n’a pas cette partie' };
-  /** @param {{ id: string, role: string } | null} r */
-  const parRegle = (r) =>
-    r ? { source: /** @type {Source} */ ('règle'), role: r.role, regle: r.id, raison: String(texteRegle.get(r.id)) } : { source: /** @type {Source} */ ('à toi'), role: null, regle: null, raison: 'aucune règle ne tranche' };
+    p?.[champ] ? { source: /** @type {Source} */ (p.source), role: /** @type {string} */ (p[champ]), regle: null, raison: p.raison } : { source: /** @type {Source} */ ('à toi'), role: null, regle: null, raison: 'le composant n’a pas cette partie : tu choisis son rôle, ou elle garde sa valeur d’aujourd’hui, hors du système' };
+  /**
+   * @param {{ id: string, role: string } | null} r
+   * @param {string} [sans]  la raison sans règle, ce que le choix change ; par défaut, pour une couleur
+   */
+  const parRegle = (r, sans = 'aucune règle ne tranche : une couleur teintée peut dire la marque, une action ou un statut, et ton choix le dira sur chaque page') =>
+    r ? { source: /** @type {Source} */ ('règle'), role: r.role, regle: r.id, raison: String(texteRegle.get(r.id)) } : { source: /** @type {Source} */ ('à toi'), role: null, regle: null, raison: sans };
 
   // Les racines des pièces : leur fond et leur bordure disent la forme.
   /** @type {Map<string, Element>} */
@@ -239,6 +255,11 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
 
   for (const e of releve.elements) {
     if (releve.pages[e.page]?.erreur) continue;
+    // Une fenêtre de consentement aux cookies, posée par un tiers, n'est pas à revoir (D116) : comptée, pas relevée.
+    if (e.consentement) {
+      consentement.set(e.page, (consentement.get(e.page) ?? 0) + 1);
+      continue;
+    }
     const p = pieceDe(e.piece);
     const t = e.texte;
     if (p) {
@@ -296,7 +317,7 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
         : emploi === 'texte' ? { id: 'RG2', role: t.taille >= S.corpsLarge ? 'typography.body.large' : t.taille >= S.corpsMoyen ? 'typography.body.medium' : t.taille >= S.corpsPetit ? 'typography.body.small' : 'typography.supporting-text' }
         : null;
       const parametres = { taille: t.taille, graisse: t.graisse, interligne: t.interligne, police: t.police };
-      poser(e, ['style', emploi, e.endroit, ...Object.values(parametres)], { ...base, genre: 'style', emploi, parametres, ...parRegle(style) });
+      poser(e, ['style', emploi, e.endroit, ...Object.values(parametres)], { ...base, genre: 'style', emploi, parametres, ...parRegle(style, 'aucune règle ne tranche : tu choisis le style, et il vaudra pour chaque texte de cet emploi') });
     }
     if (e.fond && dE(e.fond.couleur, e.fond.sous) >= 5) {
       const c = e.fond.couleur;
@@ -317,7 +338,27 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
     // Un texte posé sur un aplat se tranche avec les aplats : un fond avec son texte (D113).
     if (surAplat.has(c.cle)) c.groupe = GROUPE_DES_APLATS;
   }
-  const pages = vues.map((v) => ({ rang: v.i, nom: v.nom, adresse: v.adresse, ...compte(toutes.filter((c) => c.premiere === v.i && !c.gabarit)), nonLus: nonLus.get(v.i) ?? 0, capture: v.capture ?? null }));
+  // Deux choses d'une même étape ne portent pas le même nom (D116) : la couleur, puis un rang, les départagent.
+  /** @type {Map<string, Chose[]>} */
+  const homonymes = new Map();
+  for (const c of toutes) {
+    const k = `${c.gabarit ? 'gabarit' : c.premiere}|${c.nom}`;
+    homonymes.set(k, [...(homonymes.get(k) ?? []), c]);
+  }
+  for (const l of homonymes.values()) {
+    if (l.length < 2) continue;
+    for (const c of l) {
+      const h = c.genre === 'paire' ? c.parametres.texte : c.parametres.couleur;
+      if (hex(String(h))) c.nom = `${c.nom} ${nomDeCouleur(String(h))}`;
+    }
+    const vus = new Map();
+    for (const c of l) {
+      const n = (vus.get(c.nom) ?? 0) + 1;
+      vus.set(c.nom, n);
+      if (n > 1) c.nom = `${c.nom} (${n})`;
+    }
+  }
+  const pages = vues.map((v) => ({ rang: v.i, nom: v.nom, adresse: v.adresse, ...compte(toutes.filter((c) => c.premiere === v.i && !c.gabarit)), nonLus: nonLus.get(v.i) ?? 0, consentement: consentement.get(v.i) ?? 0, capture: v.capture ?? null }));
   return { releves: true, gabarit: compte(toutes.filter((c) => c.gabarit)), pages, choses: toutes };
 }
 
@@ -332,9 +373,11 @@ function dite(c, composant) {
   const x = e.length > 30 ? `${e.slice(0, 29)}…` : e;
   const texte = x ? ` « ${x} »` : '';
   const endroit = ENDROITS[c.endroit] ?? c.endroit;
-  if (composant) return { nom: `${composant}${texte}, ${GENRES[c.genre]}`, groupe: composant };
-  if (c.genre === 'aplat') return { nom: `${endroit}, ${GENRES.aplat}`, groupe: GROUPE_DES_APLATS };
-  if (c.genre === 'bordure') return { nom: `${endroit}, ${c.emploi}`, groupe: 'Bordures' };
+  const v = (c.voisin ?? '').trim();
+  const dessus = v ? ` « ${v.length > 30 ? `${v.slice(0, 29)}…` : v} »` : '';
+  if (composant) return { nom: `${composant}${texte}, ${GENRES[c.genre]}${!texte && dessus ? ` sous${dessus}` : ''}`, groupe: composant };
+  if (c.genre === 'aplat') return { nom: `${endroit}, ${GENRES.aplat}${dessus ? ` sous${dessus}` : ''}`, groupe: GROUPE_DES_APLATS };
+  if (c.genre === 'bordure') return { nom: `${endroit}, ${c.emploi}${dessus ? ` autour de${dessus}` : ''}`, groupe: 'Bordures' };
   return { nom: `${endroit}, ${c.emploi}${texte}, ${GENRES[c.genre]}`, groupe: `${endroit}, ${c.emploi}` };
 }
 

@@ -8,6 +8,9 @@
  *   - L'endroit est le repère qui contient l'élément : en-tête, navigation, contenu, à côté, pied, ou la page.
  *   - Le chemin (balise et rang parmi ses pareils, depuis le body) et le texte font l'identité d'un élément pour le
  *     gabarit.
+ *   - Une fenêtre de consentement aux cookies (D116) : un élément fixe ou collé, hors de l'en-tête et du menu, ou ce
+ *     qu'il contient, dont le texte parle de cookies, de traceurs, de consentement, de vie privée ou d'informations
+ *     personnelles, ou offre de tout refuser ; posée par un tiers, elle n'est pas à revoir. Sans nom de site.
  */
 import { collectRendered } from './rendered.js';
 import { blend, isOpaque, normalizeColor } from '../lib/color.js';
@@ -28,6 +31,7 @@ import { blend, isOpaque, normalizeColor } from '../lib/color.js';
  * @property {{ cotes: number, couleur: string }} [bordure]  côtés visibles, et la couleur du premier
  * @property {{ x: number, y: number, l: number, h: number }} [boite]  sa place dans la page entière, en px CSS, arrondie : la
  *   revue par rôle la repère sur la capture de la page (D113)
+ * @property {true} [consentement]    dans une fenêtre de consentement aux cookies (D116)
  */
 
 /**
@@ -61,6 +65,24 @@ function lierDansLaPage({ pieces, blocs }) {
     return parts.join('>');
   };
   const racines = new Set(pieces);
+  /** La fenêtre fixe ou collée qui contient l'élément, et si elle parle de consentement. @type {Map<Element, boolean>} */
+  const fenetres = new Map();
+  /** @param {Element} el */
+  const consentement = (el) => {
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      const deja = fenetres.get(e);
+      if (deja !== undefined) return deja;
+      const pos = getComputedStyle(e).position;
+      if (pos === 'fixed' || pos === 'sticky') {
+        // Un en-tête ou un menu collé n'en est pas une, même s'il mène à la page des cookies.
+        const repere = e.matches('header,nav,[role=banner],[role=navigation]') || !!e.closest('header,nav,[role=banner],[role=navigation]');
+        const oui = !repere && /cookie|traceur|consentement|consent\b|tracker|vie privée|privacy|(données|informations) personnelles|tout refuser|refuser tout|reject all/i.test(e.textContent ?? '');
+        fenetres.set(e, oui);
+        return oui;
+      }
+    }
+    return false;
+  };
   return els.map((el) => {
     if (!el || !(el instanceof Element)) return null;
     const lm = el.closest('header,nav,footer,aside,main,[role=banner],[role=navigation],[role=contentinfo],[role=complementary],[role=main]');
@@ -78,6 +100,7 @@ function lierDansLaPage({ pieces, blocs }) {
       bloc: plusInterieur(el, blocs),
       media: /^(IMG|PICTURE|VIDEO|CANVAS|SVG)$/i.test(el.tagName) || !!el.closest('svg'),
       boite: { x: Math.round(b.left + window.scrollX), y: Math.round(b.top + window.scrollY), l: Math.round(b.width), h: Math.round(b.height) },
+      consentement: consentement(el),
     };
   });
 }
@@ -116,7 +139,7 @@ export async function releverElements(page, cibles) {
     const propre = normalizeColor(r.bg);
     const fondPropre = propre && isOpaque(propre.hex) && !r.bgImage ? propre.hex : null;
     /** @type {ElementBrut} */
-    const e = { chemin: l.chemin, extrait: l.extrait, balise: r.tag ?? '', endroit: l.endroit, titre: l.titre, piece: l.piece, racine: l.racine, bloc: l.bloc, boite: l.boite };
+    const e = { chemin: l.chemin, extrait: l.extrait, balise: r.tag ?? '', endroit: l.endroit, titre: l.titre, piece: l.piece, racine: l.racine, bloc: l.bloc, boite: l.boite, ...(l.consentement ? { consentement: /** @type {const} */ (true) } : {}) };
     if (r.text && p.color) {
       const t = r.touche;
       /** @type {string | null} */

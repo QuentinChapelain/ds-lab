@@ -7,7 +7,10 @@
  *     pas.
  *   - La voisine : le fond pour un texte, le texte posé dessus pour un fond ; à défaut, la couleur la plus présente de
  *     la région hors de celle d'aujourd'hui (`dominante`), ou rien : seuls les pixels proches changent.
+ *   - D'un seul tenant : seuls changent les pixels du mélange reliés au bord de la région par d'autres pixels du
+ *     mélange. Une photo posée sur un fond, bordée d'autres couleurs, ne change pas, même là où elle a sa teinte.
  *   - Une image ou un dégradé : moins de PART des pixels sont dans le mélange ; rien n'est repeint, et l'écran le dit.
+ *     Un fond dont une photo ou une carte couvre une part se repeint autour d'elles.
  */
 
 /**
@@ -18,12 +21,13 @@
 
 /**
  * Repeint une région RGBA en place, si elle s'y prête.
- * @param {Uint8ClampedArray} px @param {Repeint} o
+ * @param {Uint8ClampedArray} px @param {Repeint} o @param {number} [largeur]  la largeur de la région ; sans elle, pas
+ *   de tri d'un seul tenant
  * @returns {{ repeint: boolean, part: number }}  part : la part des pixels dans le mélange
  */
-export function repeindre(px, o) {
+export function repeindre(px, o, largeur) {
   const TOLERANCE = 28;
-  const PART = 0.6;
+  const PART = 0.2;
   const n = px.length / 4;
   if (!n) return { repeint: false, part: 0 };
   const [vr, vg, vb] = o.vieux;
@@ -64,6 +68,34 @@ export function repeindre(px, o) {
     } else if (Math.hypot(r - vr, g - vg, b - vb) < TOLERANCE) a = 1;
     parts[k] = a;
     if (a >= 0) dedans++;
+  }
+  // D'un seul tenant : depuis les pixels du mélange posés au bord, de proche en proche.
+  if (largeur) {
+    const hauteur = n / largeur;
+    const relie = new Uint8Array(n);
+    const pile = [];
+    for (let k = 0; k < n; k++) {
+      const x = k % largeur;
+      const y = (k - x) / largeur;
+      if ((x === 0 || y === 0 || x === largeur - 1 || y === hauteur - 1) && parts[k] >= 0) {
+        relie[k] = 1;
+        pile.push(k);
+      }
+    }
+    while (pile.length) {
+      const k = /** @type {number} */ (pile.pop());
+      const x = k % largeur;
+      for (const v of [x > 0 ? k - 1 : -1, x < largeur - 1 ? k + 1 : -1, k - largeur, k + largeur]) {
+        if (v < 0 || v >= n || relie[v] || parts[v] < 0) continue;
+        relie[v] = 1;
+        pile.push(v);
+      }
+    }
+    dedans = 0;
+    for (let k = 0; k < n; k++) {
+      if (!relie[k]) parts[k] = -1;
+      else dedans++;
+    }
   }
   const part = dedans / n;
   if (part < PART) return { repeint: false, part };

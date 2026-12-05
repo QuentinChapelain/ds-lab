@@ -7,8 +7,8 @@
       "fiche": "docs/composants/button.md",
       "lecture": "bouton",
       "parties": {
-        "plein": { "fond": "background.interactive.strong", "texte": "text.on-interactive", "source": "proposé", "raison": "variante lue de la forme : un plein n'est pas toujours l'action principale" },
-        "contour": { "fond": "background.surface", "texte": "text.default", "bordure": "border.strong", "source": "proposé", "raison": "variante lue de la forme : un contour n'est pas toujours l'action secondaire" },
+        "plein": { "fond": "background.interactive.strong", "texte": "text.on-interactive", "source": "proposé", "raison": "le plein d’action dit « c’est l’action principale » ; s’il ne l’est pas, un autre rôle garde ce plein pour elle" },
+        "contour": { "fond": "background.surface", "texte": "text.default", "bordure": "border.strong", "source": "proposé", "raison": "le contour d’action dit « action secondaire » ; un contour qui ne fait que décorer prend un contour neutre" },
         "nu": { "texte": "text.interactive", "source": "composant", "raison": "variante sans fond ni bordure de la fiche" },
         "libellé": { "style": "typography.label", "source": "composant", "raison": "le texte d'un bouton, par la fiche" }
       }
@@ -19,8 +19,8 @@
       "fiche": "docs/composants/icon-button.md",
       "lecture": "bouton",
       "parties": {
-        "plein": { "fond": "background.interactive.strong", "texte": "text.on-interactive", "source": "proposé", "raison": "variante lue de la forme, comme le bouton" },
-        "contour": { "fond": "background.surface", "texte": "text.default", "bordure": "border.strong", "source": "proposé", "raison": "variante lue de la forme, comme le bouton" },
+        "plein": { "fond": "background.interactive.strong", "texte": "text.on-interactive", "source": "proposé", "raison": "comme un bouton : le plein d’action dit « c’est l’action principale » ; sinon, un autre rôle" },
+        "contour": { "fond": "background.surface", "texte": "text.default", "bordure": "border.strong", "source": "proposé", "raison": "comme un bouton : le contour d’action dit « action secondaire » ; sinon, un contour neutre" },
         "nu": { "texte": "text.interactive", "source": "composant", "raison": "variante sans fond ni bordure de la fiche" }
       }
     },
@@ -31,7 +31,7 @@
       "lecture": "carte",
       "parties": {
         "surface": { "fond": "background.surface", "bordure": "border.default", "source": "composant", "raison": "une carte blanche ou presque, par la fiche" },
-        "surface colorée": { "fond": "background.surface", "bordure": "border.default", "source": "proposé", "raison": "une carte colorée : la fiche la rend blanche, à confirmer" },
+        "surface colorée": { "fond": "background.surface", "bordure": "border.default", "source": "proposé", "raison": "la carte devient blanche comme les autres ; garder sa couleur, c’est en faire un aplat de marque, à part" },
         "titre": { "texte": "text.default", "style": "typography.heading.3", "source": "composant", "raison": "le titre d'une carte, par la fiche" },
         "texte": { "texte": "text.default", "style": "typography.body.medium", "source": "composant", "raison": "le texte d'une carte, par la fiche" },
         "appoint": { "texte": "text.secondary", "style": "typography.body.small", "source": "composant", "raison": "le texte d'appoint d'une carte, par la fiche" }
@@ -62,8 +62,8 @@
       "lecture": "lien",
       "parties": {
         "teinté": { "texte": "text.interactive", "source": "composant", "raison": "un lien teinté prend la couleur de ce qui se clique ; il garde le style du texte voisin" },
-        "sans teinte": { "texte": "text.interactive", "source": "proposé", "raison": "un lien sans teinte : la couleur de ce qui se clique, à confirmer" },
-        "menu": { "texte": "text.default", "source": "proposé", "raison": "un lien de menu se lit comme un libellé ; à confirmer" }
+        "sans teinte": { "texte": "text.interactive", "source": "proposé", "raison": "le lien prend la couleur d’action : on voit qu’il se clique ; sans elle, seul le soulignement le dit" },
+        "menu": { "texte": "text.default", "source": "proposé", "raison": "la place dans le menu suffit à dire qu’il se clique ; la couleur d’action reste pour les liens dans un texte" }
       }
     },
     "NavLink": {
@@ -71,9 +71,9 @@
       "types": ["lien de navigation"],
       "lecture": "lien",
       "parties": {
-        "teinté": { "texte": "text.default", "source": "proposé", "raison": "pas de composant de ds-lab ; un lien de menu se lit comme un libellé, à confirmer" },
-        "sans teinte": { "texte": "text.default", "source": "proposé", "raison": "pas de composant de ds-lab ; un lien de menu se lit comme un libellé, à confirmer" },
-        "menu": { "texte": "text.default", "source": "proposé", "raison": "pas de composant de ds-lab ; un lien de menu se lit comme un libellé, à confirmer" }
+        "teinté": { "texte": "text.default", "source": "proposé", "raison": "pas de composant de ds-lab : la place dans le menu suffit à dire qu’il se clique ; la couleur d’action reste pour les liens dans un texte" },
+        "sans teinte": { "texte": "text.default", "source": "proposé", "raison": "pas de composant de ds-lab : la place dans le menu suffit à dire qu’il se clique ; la couleur d’action reste pour les liens dans un texte" },
+        "menu": { "texte": "text.default", "source": "proposé", "raison": "pas de composant de ds-lab : la place dans le menu suffit à dire qu’il se clique ; la couleur d’action reste pour les liens dans un texte" }
       }
     },
     "IconLink": {
@@ -81,9 +81,9 @@
       "types": ["lien à icône seule"],
       "lecture": "lien",
       "parties": {
-        "teinté": { "texte": "text.interactive", "source": "proposé", "raison": "pas de composant de ds-lab : comme un bouton à icône nu, à confirmer" },
-        "sans teinte": { "texte": "text.interactive", "source": "proposé", "raison": "pas de composant de ds-lab : à confirmer" },
-        "menu": { "texte": "text.default", "source": "proposé", "raison": "un lien de menu se lit comme un libellé ; à confirmer" }
+        "teinté": { "texte": "text.interactive", "source": "proposé", "raison": "pas de composant de ds-lab : comme un bouton à icône nu, l’icône prend la couleur d’action et on voit qu’elle se clique" },
+        "sans teinte": { "texte": "text.interactive", "source": "proposé", "raison": "pas de composant de ds-lab : l’icône prend la couleur d’action, et on voit qu’elle se clique" },
+        "menu": { "texte": "text.default", "source": "proposé", "raison": "la place dans le menu suffit à dire qu’il se clique ; la couleur d’action reste pour les liens dans un texte" }
       }
     },
     "Dialog": {
@@ -91,8 +91,8 @@
       "types": ["fenêtre"],
       "lecture": "simple",
       "parties": {
-        "surface": { "fond": "background.surface", "bordure": "border.default", "source": "proposé", "raison": "pas de composant de ds-lab : repris de la carte, à confirmer" },
-        "texte": { "texte": "text.default", "style": "typography.body.medium", "source": "proposé", "raison": "pas de composant de ds-lab : repris de la carte, à confirmer" }
+        "surface": { "fond": "background.surface", "bordure": "border.default", "source": "proposé", "raison": "pas de composant de ds-lab : la fenêtre prend le fond d’une carte, et se lit comme le reste de la page" },
+        "texte": { "texte": "text.default", "style": "typography.body.medium", "source": "proposé", "raison": "pas de composant de ds-lab : le texte de la fenêtre prend celui d’une carte, et se lit comme le reste de la page" }
       }
     },
     "Checkbox": {
@@ -100,8 +100,8 @@
       "types": ["case à cocher"],
       "lecture": "simple",
       "parties": {
-        "surface": { "fond": "background.surface", "bordure": "border.strong", "source": "proposé", "raison": "pas de composant de ds-lab ; une bordure forte repère une case" },
-        "texte": { "texte": "text.default", "style": "typography.body.medium", "source": "proposé", "raison": "pas de composant de ds-lab ; un libellé long, une phrase" }
+        "surface": { "fond": "background.surface", "bordure": "border.strong", "source": "proposé", "raison": "pas de composant de ds-lab : une bordure forte repère la case ; une bordure discrète la ferait disparaître" },
+        "texte": { "texte": "text.default", "style": "typography.body.medium", "source": "proposé", "raison": "pas de composant de ds-lab : le libellé d’une case se lit comme un texte courant, pas comme un titre" }
       }
     },
     "Switch": {
@@ -109,8 +109,8 @@
       "types": ["interrupteur"],
       "lecture": "simple",
       "parties": {
-        "surface": { "bordure": "border.strong", "source": "proposé", "raison": "pas de composant de ds-lab" },
-        "texte": { "texte": "text.default", "style": "typography.label", "source": "proposé", "raison": "pas de composant de ds-lab" }
+        "surface": { "bordure": "border.strong", "source": "proposé", "raison": "pas de composant de ds-lab : l’interrupteur prend la couleur d’action, et on voit qu’il se manipule" },
+        "texte": { "texte": "text.default", "style": "typography.label", "source": "proposé", "raison": "pas de composant de ds-lab : son libellé se lit comme un texte courant" }
       }
     },
     "Tab": {
@@ -118,7 +118,7 @@
       "types": ["onglet"],
       "lecture": "simple",
       "parties": {
-        "texte": { "texte": "text.interactive", "style": "typography.label", "source": "proposé", "raison": "pas de composant de ds-lab" }
+        "texte": { "texte": "text.interactive", "style": "typography.label", "source": "proposé", "raison": "pas de composant de ds-lab : l’onglet prend le style d’un libellé ; la couleur d’action dira l’onglet ouvert" }
       }
     }
   }
