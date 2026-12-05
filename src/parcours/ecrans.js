@@ -712,9 +712,7 @@ ${v.familles.map((f) => rang(f.compte, f.titre, f.note, f.valeurs.length ? (f.cl
   const couleurs = c.couleursRelevees
     ? ''
     : `<div class="encart"><strong>Couleurs pas encore relevées</strong><small>Pour compter les versions à ce qu’on voit, fond et texte compris, demande au chat de refaire la mesure.</small></div>\n`;
-  // La revue par rôle (D113), à côté de l'ancienne : un lien, dès que la mesure a ses rôles relevés.
-  const parRole = e.revueParRole ? '<a href="/roles">Ouvrir la revue par rôle</a>' : '';
-  const composants = `<section class="groupe" aria-labelledby="t-composants"><div class="titre-bloc"><h2 id="t-composants">Les composants</h2><a href="${esc(d.composantsHref)}">Voir tous les composants</a>${parRole}</div>
+  const composants = `<section class="groupe" aria-labelledby="t-composants"><div class="titre-bloc"><h2 id="t-composants">Les composants</h2><a href="${esc(d.composantsHref)}">Voir tous les composants</a></div>
 ${attente}${couleurs}<div class="empiles">
 ${c.types.map((t) => ligneDeComposant(t, d.captures, d.tailles)).join('\n')}
 </div>
@@ -848,6 +846,10 @@ export function ecranDeLaMarque(e, { erreur = null, lecture = null } = {}) {
       ? `${generale.map((x) => `<p class="refus">${esc(x)}</p>`).join('')}${apercu.motifs.length > generale.length ? '<p>Change la couleur dite plus haut.</p>' : ''}`
       : '<p>Chaque texte tient son contraste sur son fond, en clair et en sombre.</p>',
   );
+  // La revue par rôle (D114) : elle s'ouvre ici, une fois la marque écrite ; chaque rôle s'y montre par sa couleur.
+  const revueParRole = e.revueParRole?.marque && !refusee
+    ? ligneDeMarque('<h2>Revue par rôle</h2>', '<p>Ta marque est écrite : chaque chose de tes pages reçoit un rôle, et tu vois sa couleur sur la page.</p><a class="voir" href="/roles">Ouvrir la revue par rôle</a>')
+    : '';
   return gabarit({
     titre: `La marque ${deNom(e.produit)}`,
     onglet: `La marque · ${e.produit}`,
@@ -862,7 +864,7 @@ ${ligneCouleur({ titre: 'Couleur primaire', hex: choix.primary, relevee: relevee
 ${choix.accent ? ligneCouleur({ titre: 'Accent', hex: choix.accent, relevee: relevee(choix.accent), aide: 'Facultatif : sans accent, le système prend un neutre.', echelle: apercu.accent, role: 'accent', motifs: motifs('accent'), suite: troisieme, modifier: lecture ? '' : modifier('accent', choix.accent, lue.relevees, erreur) }) : ''}
 ${police}
 ${verdict}
-</div>`,
+${revueParRole}</div>`,
   });
 }
 

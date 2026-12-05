@@ -43,34 +43,67 @@ function pastille(c) {
 
 /** Ce qui a été décidé, en mots. @param {import('../roles/revue.js').Decision} d */
 const dite = (d) =>
-  d.geste === 'accepté' ? `Accepté : ${d.role}` : d.geste === 'changé' ? `Changé : ${d.role}` : d.geste === 'hors système' ? 'Gardé hors du système' : d.geste === 'plus tard' ? 'Plus tard' : `Repris, rôle d’office : ${d.role ?? 'aucun'}`;
+  d.geste === 'accepté' ? `Accepté : ${d.role}` : d.geste === 'changé' ? `Changé : ${d.role}` : d.geste === 'hors système' ? 'Gardé hors du système' : d.geste === 'plus tard' ? 'Plus tard' : 'Reprise';
 
 /** La raison d'une chose, en une ligne : la classe de sa pièce, puis la raison de la table ou de la règle. @param {import('../roles/roles.js').Chose} c */
 const raison = (c) => (c.composant ? `Classé ${c.groupe}${c.partie ? `, ${c.partie}` : ''} — ${c.raison}` : c.raison);
 
+/** Le rôle proposé d'une ligne : celui de la chose, ou, reprise, son rôle d'office. @param {Ligne} l */
+const proposeDe = (l) => (l.decision?.geste === 'repris' ? l.decision.role : l.chose.role);
+
+/** Un rôle à choisir : bouton radio, nom de code, première phrase de sa définition, le reste au survol. @param {{ role: string, phrase: string, reste: string }} r @param {boolean} coche @param {string} [marque] */
+const roleAChoisir = (r, coche, marque = '') =>
+  `<label class="role-choix"><input type="radio" name="role" value="${esc(r.role)}"${coche ? ' checked' : ''}><span class="role">${esc(r.role)}</span>${marque ? `<span class="marque-role">${esc(marque)}</span>` : ''}<span${r.reste ? ` title="${esc(r.reste)}"` : ''}>${esc(r.phrase)}</span></label>`;
+
 /**
- * Une ligne de la file ; ouverte, avec ses gestes et la liste des rôles.
- * @param {Ligne} l @param {boolean} ouverte @param {{ etape: string, avec: boolean, entiere: boolean }} o
+ * La chose en cours, seule (D114) : sa source, son nom, sa raison, ses rôles, ses gestes. Proposée : « Accepter » en
+ * principal, « Choisir un autre rôle » replié. Rien de proposé : la liste ouverte, « Choisis un rôle ». Garder la valeur
+ * d'aujourd'hui et « Plus tard » : toujours discrets. Le geste de groupe, s'il reste au moins deux propositions.
+ * @param {Vue} v @param {Ligne} l
  */
-function ligne(l, ouverte, o) {
+function panneau(v, l) {
   const c = l.chose;
   const d = l.decision;
-  const role = d?.geste === 'repris' ? d.role : c.role;
-  const meta = [
-    `<span class="source">${esc(SOURCES[c.source] + (d?.geste === 'repris' ? ', repris' : ''))}</span>`,
-    role ? `<span>${esc(d?.geste === 'repris' ? 'rôle d’office' : 'rôle proposé')} <span class="role">${esc(role)}</span></span>` : '',
-  ].join('');
-  const decision = d ? `<span class="decision">${esc(dite(d))}</span>` : '';
-  const champs = { cle: c.cle, etape: o.etape };
-  const gestes = ouverte
-    ? `<div class="gestes">${role ? geste({ ...champs, geste: 'accepter' }, `Accepter ${role}`, 'principal') : ''}${geste({ ...champs, geste: 'hors' }, 'Garder la valeur d’aujourd’hui, hors du système')}${geste({ ...champs, geste: 'plus-tard' }, 'Plus tard')}
-<details class="autre"><summary>Choisir un autre rôle</summary><form method="post" action="/pages/roles"><input type="hidden" name="cle" value="${esc(c.cle)}"><input type="hidden" name="etape" value="${esc(o.etape)}"><input type="hidden" name="geste" value="choisir"><fieldset><legend>Les rôles, chacun avec sa définition</legend>
-${rolesAuChoix(c.genre)
-  .map((r) => `<label class="role-choix"><input type="radio" name="role" value="${esc(r.role)}"${r.role === role ? ' checked' : ''}><span class="role">${esc(r.role)}</span><span${r.reste ? ` title="${esc(r.reste)}"` : ''}>${esc(r.phrase)}</span></label>`)
-  .join('\n')}
-</fieldset><button type="submit">Choisir ce rôle</button></form></details></div>`
-    : '';
-  return `<li class="chose${ouverte ? ' ouverte' : ''}${d && d.geste !== 'repris' ? ' faite' : ''}"><a class="nom-chose" href="${esc(lien({ ...o, chose: c.cle }))}"${ouverte ? ' aria-current="true"' : ''}>${pastille(c)}<span>${esc(c.nom)}</span></a><small>${esc(raison(c))}</small><p class="meta">${meta}${decision}</p>${gestes}</li>`;
+  const propose = proposeDe(l);
+  const retenu = d && (d.geste === 'accepté' || d.geste === 'changé') ? d.role : propose;
+  const etape = v.etape.cle;
+  const tous = rolesAuChoix(c.genre);
+  const source = `${SOURCES[c.source]}${d?.geste === 'repris' ? ', reprise : rôle d’office' : ''}`;
+  const liste = propose
+    ? `<fieldset class="roles"><legend>${esc(d?.geste === 'repris' ? 'Le rôle d’office' : 'Le rôle proposé')}</legend>${tous
+        .filter((r) => r.role === propose)
+        .map((r) => roleAChoisir(r, retenu === r.role, 'proposé'))
+        .join('')}</fieldset>
+<details class="autre"${retenu && retenu !== propose ? ' open' : ''}><summary>Choisir un autre rôle</summary><fieldset class="roles"><legend>Les autres rôles, chacun avec sa définition</legend>${tous
+        .filter((r) => r.role !== propose)
+        .map((r) => roleAChoisir(r, retenu === r.role))
+        .join('\n')}</fieldset></details>`
+    : `<fieldset class="roles"><legend>Choisis un rôle</legend>${tous.map((r) => roleAChoisir(r, retenu === r.role)).join('\n')}</fieldset>`;
+  const principal = propose ? 'Accepter' : retenu ? 'Valider' : 'Choisis un rôle';
+  const deja = d && d.geste !== 'repris' ? `<p class="decision">${esc(`Décidé : ${dite(d)}`)}</p>` : '';
+  const g = v.groupes.find((x) => x.lignes.includes(l));
+  const groupe =
+    g && g.toutAccepter >= 2 && attendLigne(l)
+      ? `<form method="post" action="/pages/roles"><input type="hidden" name="geste" value="tout-accepter"><input type="hidden" name="groupe" value="${esc(g.titre)}"><input type="hidden" name="etape" value="${esc(etape)}"><button type="submit" class="groupe">${esc(`Accepter les ${g.toutAccepter} propositions`)}</button><small>${esc(g.titre)}</small></form>`
+      : '';
+  return `<section class="panneau" aria-labelledby="t-chose"><p class="source">${esc(source)}</p><h2 id="t-chose">${pastille(c)}<span>${esc(c.nom)}</span></h2><p class="raison">${esc(raison(c))}</p>${deja}
+<form method="post" action="/pages/roles" class="decider"><input type="hidden" name="cle" value="${esc(c.cle)}"><input type="hidden" name="etape" value="${esc(etape)}">
+${liste}
+<div class="gestes"><button type="submit" name="geste" value="choisir" class="principal">${esc(principal)}</button><button type="submit" name="geste" value="hors" class="discret">Garder la valeur d’aujourd’hui</button><button type="submit" name="geste" value="plus-tard" class="discret">Plus tard</button></div></form>${groupe}</section>`;
+}
+
+/** Une ligne qui attend encore : pas de décision, ou reprise sans décision. @param {Ligne} l */
+const attendLigne = (l) => !l.decision || l.decision.geste === 'repris';
+
+/**
+ * Une ligne de la file : son rang ou « ✓ », sa pastille, son nom, ce qui est décidé ; un lien qui l'ouvre.
+ * @param {Ligne} l @param {number} i @param {boolean} ouverte @param {{ etape: string }} o
+ */
+function ligne(l, i, ouverte, o) {
+  const d = l.decision;
+  const faite = !attendLigne(l);
+  const etat = d && d.geste !== 'repris' ? dite(d) : d ? 'reprise' : l.chose.source === 'à toi' ? 'à toi' : '';
+  return `<li class="chose${ouverte ? ' ouverte' : ''}${faite ? ' faite' : ''}"><a class="nom-chose" href="${esc(lien({ ...o, chose: l.chose.cle }))}"${ouverte ? ' aria-current="true"' : ''}><span class="rang-chose"${faite ? ' aria-label="fait"' : ''}>${faite ? '✓' : i + 1}</span>${pastille(l.chose)}<span class="nom-ligne">${esc(l.chose.nom)}</span>${etat ? `<span class="etat-chose">${esc(etat)}</span>` : ''}</a></li>`;
 }
 
 /**
@@ -116,8 +149,8 @@ function apercu(v, o) {
   return `${bascules}${dit}<svg class="apercu" viewBox="${vue}" role="img" aria-label="${esc(`La page ${p.nom}${ici.length ? ', la chose en cours encadrée' : ''}`)}"><image href="${esc(`${o.captures}/${cap.chemin}`)}" width="${W}" height="${H}"/>${reperes}${etiquettes}</svg>`;
 }
 
-/** « Déjà attribué » : replié ; ouvert, les choses d'office par source, chacune reprenable. @param {Vue} v */
-function deja(v) {
+/** « Déjà attribué » : replié, sauf demandé ; ouvert, les choses d'office par source, chacune reprenable. @param {Vue} v @param {boolean} ouvert */
+function deja(v, ouvert) {
   const sansMarque = v.deja.some((l) => l.chose.aspect?.mesure === false && l.chose.aspect.raison.endsWith('aucune marque saisie'));
   const parSource = ['composant', 'règle']
     .map((s) => [s, v.deja.filter((l) => l.chose.source === s)])
@@ -132,7 +165,7 @@ function deja(v) {
           .join('')}</ul>`,
     )
     .join('');
-  return `<details class="deja"><summary>${esc(`Déjà attribué, à consulter (${v.deja.length})`)}</summary>${sansMarque ? '<p class="discret">Aucune marque saisie : rien n’est marqué.</p>' : ''}${parSource}</details>`;
+  return `<details class="deja" id="deja"${ouvert ? ' open' : ''}><summary>${esc(`Déjà attribué, à consulter (${v.deja.length})`)}</summary>${sansMarque ? '<p class="discret">Aucune marque saisie : rien n’est marqué.</p>' : ''}${parSource}</details>`;
 }
 
 /** La fin d'une étape : ce qui a été décidé, ce qui vaut pour toutes les pages, la suivante. @param {Vue} v */
@@ -148,35 +181,53 @@ function fin(v) {
 
 const REGLES = `
 main { max-width: none; }
-.compteurs { display: flex; flex-wrap: wrap; gap: var(--gap-between-components) var(--gap-between-groups); color: var(--text-secondary); ${style('label')} }
-.compteurs b { display: block; color: var(--text-default); ${style('heading-1')} }
+.tete-revue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-between-blocks) var(--gap-between-groups); }
 .pages-revue { display: flex; flex-wrap: wrap; gap: var(--gap-between-blocks) var(--gap-between-components); ${style('label')} }
 .pages-revue a { color: var(--text-info); }
 .pages-revue [aria-current] { color: var(--text-default); }
+.avancement { display: flex; align-items: center; gap: var(--gap-between-blocks); color: var(--text-secondary); ${style('label')} }
+.avancement progress { accent-color: var(--text-info); }
 .ecran-revue { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--gap-between-groups); }
-.file, .colonne-page { display: flex; flex: auto; flex-direction: column; gap: var(--gap-between-components); width: var(--width-column); max-width: 100%; }
-.colonne-page { position: sticky; top: 0; }
-.groupe-revue { display: flex; flex-direction: column; gap: var(--gap-between-blocks); }
-.tete-groupe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-between-blocks); }
-.tete-groupe h3 { color: var(--text-secondary); ${style('label')} }
-.choses, .attribuees { display: flex; flex-direction: column; gap: var(--gap-within-component); }
-.chose { display: flex; flex-direction: column; gap: var(--gap-within-component); padding: var(--gap-between-blocks) var(--padding-tag); border: var(--border-width-default) solid var(--border-subtle); border-radius: var(--border-radius-control); background: var(--background-surface); }
-.chose.ouverte { border-color: var(--text-info); }
-.chose.faite .nom-chose { color: var(--text-secondary); }
-.nom-chose { display: flex; align-items: center; gap: var(--gap-between-blocks); color: var(--text-default); text-decoration: none; ${style('label')} }
-.nom-chose:hover { text-decoration: underline; }
-.pastille { flex: none; }
-.meta { display: flex; flex-wrap: wrap; gap: var(--gap-within-component) var(--gap-between-components); color: var(--text-secondary); ${style('body-small')} }
-.role { color: var(--text-default); font-family: monospace; }
-.decision { color: var(--text-info); }
-.gestes { display: flex; flex-wrap: wrap; gap: var(--gap-between-blocks); padding-top: var(--gap-within-component); }
-.autre { flex-basis: 100%; }
-.autre summary, .deja summary { color: var(--text-info); cursor: pointer; ${style('label')} }
-.autre form { display: flex; flex-direction: column; gap: var(--gap-between-blocks); padding-top: var(--gap-between-blocks); }
+.file { display: flex; flex: none; flex-direction: column; gap: var(--gap-between-components); width: var(--width-column); max-width: 100%; }
+.colonne-page { display: flex; flex: auto; flex-direction: column; width: var(--width-column); gap: var(--gap-between-components); max-width: 100%; position: sticky; top: 0; }
+.compteurs { display: flex; flex-wrap: wrap; gap: var(--gap-between-blocks); }
+.groupe-cas { display: flex; flex: auto; flex-direction: column; gap: var(--gap-within-component); }
+.groupe-cas h3 { color: var(--text-secondary); ${style('body-small')} }
+.cases { display: flex; gap: var(--gap-within-component); }
+.cas { display: flex; flex: auto; flex-direction: column; padding: var(--gap-within-component) var(--padding-tag); border: var(--border-width-default) solid var(--border-subtle); border-radius: var(--border-radius-control); color: var(--text-secondary); text-decoration: none; ${style('body-small')} }
+a.cas:hover { border-color: var(--text-info); }
+.cas b { color: var(--text-default); ${style('heading-3')} }
+.panneau { display: flex; flex-direction: column; gap: var(--gap-between-blocks); }
+.source, .raison { color: var(--text-secondary); ${style('body-small')} }
+.panneau h2 { display: flex; align-items: center; gap: var(--gap-between-blocks); ${style('heading-3')} }
+.decision { color: var(--text-info); ${style('body-small')} }
+.decider { display: flex; flex-direction: column; gap: var(--gap-between-blocks); }
 fieldset { display: flex; flex-direction: column; gap: var(--gap-within-component); margin: 0; padding: 0; border: 0; }
-legend { padding: 0 0 var(--gap-within-component); color: var(--text-secondary); ${style('label')} }
-.role-choix { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gap-within-component) var(--gap-between-blocks); ${style('body-small')} }
+legend { padding: 0 0 var(--gap-within-component); color: var(--text-secondary); ${style('body-small')} }
+.role-choix { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gap-within-component) var(--gap-between-blocks); padding: var(--gap-within-component) var(--padding-tag); border: var(--border-width-default) solid var(--border-subtle); border-radius: var(--border-radius-control); cursor: pointer; ${style('body-small')} }
+.role-choix:has(input:checked) { border-color: var(--text-info); background: var(--background-subtle); }
 .role-choix span[title] { text-decoration: underline dotted; }
+.marque-role { color: var(--text-secondary); }
+.autre summary, .deja summary { color: var(--text-info); cursor: pointer; ${style('label')} }
+.autre > fieldset { padding-top: var(--gap-between-blocks); }
+.gestes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-between-blocks); }
+.gestes .principal { flex: auto; }
+button.discret, button.lien { border-color: transparent; background: none; color: var(--text-secondary); }
+button.discret:hover, button.lien:hover { color: var(--text-default); text-decoration: underline; }
+button.lien { min-height: var(--height-control-small); padding: 0; color: var(--text-default); text-decoration: underline; }
+button.groupe { width: 100%; }
+.panneau form small { color: var(--text-secondary); ${style('body-small')} }
+.dernier { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-between-blocks); color: var(--text-secondary); ${style('body-small')} }
+.choses, .attribuees { display: flex; flex-direction: column; gap: var(--gap-within-component); margin: 0; padding: 0; list-style: none; }
+.nom-chose { display: flex; align-items: center; gap: var(--gap-between-blocks); min-height: var(--height-control-medium); padding: 0 var(--padding-tag); border: var(--border-width-default) solid transparent; border-radius: var(--border-radius-control); color: var(--text-default); text-decoration: none; ${style('body-small')} }
+.nom-chose:hover { border-color: var(--border-subtle); }
+.ouverte .nom-chose { border-color: var(--text-info); background: var(--background-subtle); }
+.faite .nom-chose { color: var(--text-secondary); }
+.rang-chose { flex: none; width: var(--gap-between-components); color: var(--text-secondary); }
+.nom-ligne { flex: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etat-chose { flex: none; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.pastille { flex: none; }
+.role { color: var(--text-default); font-family: monospace; }
 .deja { display: flex; flex-direction: column; gap: var(--gap-between-blocks); }
 .deja h3 { padding-top: var(--gap-between-blocks); color: var(--text-secondary); ${style('label')} }
 .attribuee { display: flex; align-items: center; gap: var(--gap-between-blocks); }
@@ -184,7 +235,7 @@ legend { padding: 0 0 var(--gap-within-component); color: var(--text-secondary);
 .aspect { color: var(--text-warning); }
 .discret { color: var(--text-secondary); ${style('body-small')} }
 .erreur-revue { color: var(--text-error); ${style('label')} }
-.fin { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-between-blocks); padding: var(--padding-component); border-radius: var(--border-radius-surface); background: var(--background-subtle); }
+.fin, .sans-marque { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-between-blocks); padding: var(--padding-component); border-radius: var(--border-radius-surface); background: var(--background-subtle); }
 .suivante { display: inline-flex; align-items: center; min-height: var(--height-control-medium); padding: 0 var(--padding-component); border-radius: var(--border-radius-control); background: var(--background-interactive-strong); color: var(--text-on-interactive); text-decoration: none; ${style('label')} }
 .suivante:hover { background: var(--background-interactive-strong-hover); }
 .bascules { display: flex; flex-wrap: wrap; gap: var(--gap-between-components); ${style('label')} }
@@ -193,36 +244,60 @@ legend { padding: 0 0 var(--gap-within-component); color: var(--text-secondary);
 .cadre-chose { fill: none; stroke: var(--text-info); stroke-width: var(--border-width-focus); }
 .fond-etiquette { fill: var(--background-app); }
 .etiquette { fill: var(--text-default); font-family: monospace; }
-a:focus-visible, summary:focus-visible { outline: var(--border-width-focus) solid var(--text-info); outline-offset: var(--offset-focus); }
+a:focus-visible, summary:focus-visible, .role-choix:has(input:focus-visible) { outline: var(--border-width-focus) solid var(--text-info); outline-offset: var(--offset-focus); }
 `;
+
+/**
+ * Les compteurs, en deux groupes (D114) : à décider (à toi, proposé), chacun mène à sa première chose qui attend ; déjà
+ * attribué (règle, composant), chacun ouvre « Déjà attribué », avec combien changent l'aspect.
+ * @param {Vue} v @param {{ etape: string, avec: boolean, entiere: boolean }} o
+ */
+function compteurs(v, o) {
+  const premiere = (/** @type {string} */ source) => v.file.find((l) => attendLigne(l) && l.chose.source === source)?.chose.cle ?? null;
+  const visibles = (/** @type {string} */ source) => v.deja.filter((l) => l.chose.source === source && l.chose.aspect?.mesure && l.chose.aspect.change).length;
+  const cas = (/** @type {string} */ titre, /** @type {number} */ n, /** @type {string | null} */ href, note = '') =>
+    `${href ? `<a class="cas" href="${esc(href)}">` : '<span class="cas">'}<span>${esc(titre)}</span><b>${n}</b>${note ? `<small>${esc(note)}</small>` : ''}${href ? '</a>' : '</span>'}`;
+  const aDecider = (/** @type {string} */ titre, /** @type {string} */ source, /** @type {number} */ n) => {
+    const k = premiere(source);
+    return cas(titre, n, k ? lien({ ...o, chose: k }) : null);
+  };
+  const office = (/** @type {string} */ titre, /** @type {string} */ source, /** @type {number} */ n) => {
+    const x = visibles(source);
+    return cas(titre, n, `${lien({ ...o, chose: v.ouverte?.chose.cle ?? null })}&deja=1#deja`, x ? `${x} ${x > 1 ? 'visibles' : 'visible'}` : '');
+  };
+  const c = v.compteurs;
+  return `<div class="compteurs"><div class="groupe-cas"><h3>À décider</h3><div class="cases">${aDecider('À toi', 'à toi', c.aToi)}${aDecider('Proposé', 'proposé', c.propose)}</div></div><div class="groupe-cas"><h3>Déjà attribué, à consulter</h3><div class="cases">${office('Règle', 'règle', c.regle)}${office('Composant', 'composant', c.composant)}</div></div></div>`;
+}
+
+/** Le dernier geste, s'il touche l'étape, et « Annuler ». @param {Vue} v */
+function dernier(v) {
+  if (!v.dernier) return '';
+  return `<form class="dernier" method="post" action="/pages/roles"><input type="hidden" name="geste" value="annuler"><input type="hidden" name="etape" value="${esc(v.etape.cle)}"><span>${esc(v.dernier.texte)}</span><button type="submit" class="lien">Annuler</button></form>`;
+}
 
 /**
  * L'écran de la revue par rôle.
  * @param {Vue} v
- * @param {{ produit: string, fil: string, captures: string, marque: import('../roles/roles.js').Marque | null, avec: boolean, entiere?: boolean, erreur?: string | null }} o
- *   captures : l'adresse du dossier de la mesure (`/sorties/…`) ; marque : les valeurs des rôles de la marque saisie
+ * @param {{ produit: string, fil: string, captures: string, marque: import('../roles/roles.js').Marque | null, avec: boolean, entiere?: boolean, deja?: boolean, erreur?: string | null }} o
+ *   captures : l'adresse du dossier de la mesure (`/sorties/…`) ; marque : les valeurs des rôles de la marque saisie ;
+ *   deja : « Déjà attribué » ouvert
  */
 export function ecranDeLaRevueParRole(v, o) {
   const etape = v.etape.cle;
   const opts = { etape, avec: o.avec, entiere: o.entiere ?? false };
   const pages = `<nav class="pages-revue" aria-label="Les étapes de la revue">${v.etapes.map((x) => (x.cle === etape ? `<span aria-current="page">${esc(x.titre)}</span>` : `<a href="${esc(lien({ etape: x.cle, avec: o.avec }))}">${esc(x.titre)}</a>`)).join('')}</nav>`;
-  const compteurs = `<p class="compteurs"><span><b>${v.compteurs.aDecider}</b> À décider</span><span><b>${v.compteurs.deja}</b> Déjà attribué, à consulter</span><span><b>${v.reste}</b> ${v.reste > 1 ? 'restent' : 'reste'}</span></p>`;
+  const a = v.avancement;
+  const avancement = `<p class="avancement"><progress max="${Math.max(1, a.total)}" value="${a.faites}" aria-label="Choses tranchées sur l’étape"></progress><span>${a.faites} / ${a.total}</span></p>`;
   const ouverte = v.ouverte?.chose.cle;
-  const groupes = v.groupes
-    .map(
-      (g) =>
-        `<div class="groupe-revue"><div class="tete-groupe"><h3>${esc(g.titre)}</h3>${g.toutAccepter ? geste({ geste: 'tout-accepter', groupe: g.titre, etape }, `Tout accepter (${g.toutAccepter})`) : ''}</div><ul class="choses">${g.lignes.map((l) => ligne(l, l.chose.cle === ouverte, opts)).join('\n')}</ul></div>`,
-    )
-    .join('\n');
-  const vide = v.groupes.length ? '' : '<p class="discret">Rien à décider ici : tout est attribué d’office.</p>';
+  const file = v.file.length ? `<ol class="choses">${v.file.map((l, i) => ligne(l, i, l.chose.cle === ouverte, { etape })).join('\n')}</ol>` : '<p class="discret">Rien à décider ici : tout est attribué d’office.</p>';
   const erreur = o.erreur ? `<p class="erreur-revue" role="alert">${esc(o.erreur)}</p>` : '';
   return gabarit({
     titre: 'Revue par rôle',
     onglet: `Revue par rôle · ${o.produit}`,
     phrase: v.etape.gabarit ? 'Le gabarit · vaut pour toutes les pages' : `Page ${v.etape.numero} sur ${v.etape.total} · ${v.etape.nom}`,
-    sousTete: `${compteurs}${pages}`,
+    sousTete: `<div class="tete-revue">${pages}${avancement}</div>`,
     fil: o.fil,
-    corps: `<div class="ecran-revue"><section class="file" aria-label="La file">${erreur}${fin(v)}${groupes}${vide}${deja(v)}</section><section class="colonne-page" aria-label="La page">${apercu(v, { captures: o.captures, avec: o.avec, entiere: o.entiere ?? false, marque: o.marque })}</section></div>`,
+    corps: `<div class="ecran-revue"><section class="file" aria-label="La file">${compteurs(v, opts)}${erreur}${v.ouverte ? panneau(v, v.ouverte) : fin(v)}${dernier(v)}${file}${deja(v, o.deja ?? false)}</section><section class="colonne-page" aria-label="La page">${apercu(v, { captures: o.captures, avec: o.avec, entiere: o.entiere ?? false, marque: o.marque })}</section></div>`,
     regles: REGLES,
   });
 }
@@ -256,8 +331,27 @@ export function revueServie(e, q) {
     return chemin ? r.site.noms[chemin] : undefined;
   };
   for (const p of roles.pages) p.nom = nomDe(p.adresse) ?? p.nom;
+  // La marque d'abord (D114) : chaque rôle se montre par sa couleur dans la marque ; sans elle, l'écran mène à la saisie.
+  const marque = marqueDe(r.site);
+  if (!marque) return ecranSansMarque(e);
   const v = vueDeLaRevue(roles, lireDecisionsRoles(r.decisions), { etape: q.get('etape') ?? undefined, chose: q.get('chose') ?? undefined });
-  return ecranDeLaRevueParRole(v, { produit: e.produit, fil: filDe(e, 'Revue par rôle'), captures: r.captures, marque: marqueDe(r.site), avec: q.get('avec') === '1', entiere: q.get('entiere') === '1', erreur: q.get('erreur') });
+  return ecranDeLaRevueParRole(v, { produit: e.produit, fil: filDe(e, 'Revue par rôle'), captures: r.captures, marque, avec: q.get('avec') === '1', entiere: q.get('entiere') === '1', deja: q.get('deja') === '1', erreur: q.get('erreur') });
+}
+
+/**
+ * La revue sans marque saisie (D114) : elle ne fait pas choisir à l'aveugle ; elle dit pourquoi, et mène à la marque.
+ * @param {import('./etat.js').Etat} e
+ */
+function ecranSansMarque(e) {
+  const href = e.revoir.includes('marque') ? '/?voir=marque' : '/';
+  return gabarit({
+    titre: 'Revue par rôle',
+    onglet: `Revue par rôle · ${e.produit}`,
+    phrase: 'Ta marque d’abord.',
+    fil: filDe(e, 'Revue par rôle'),
+    corps: `<section class="encart sans-marque"><strong>La revue s’ouvre quand ta marque est saisie</strong><p>Chaque rôle s’y montre par sa couleur dans ta marque, et chaque choix se voit tout de suite sur ta page. Sans marque, tu choisirais à l’aveugle.</p><a class="suivante" href="${esc(href)}">Aller à ta marque</a></section>`,
+    regles: REGLES,
+  });
 }
 
 /**
@@ -268,6 +362,8 @@ export function revueServie(e, q) {
 export function gesteDeLaRevue(e, champs) {
   const r = e.revueParRole;
   if (!r) return '/';
+  // Annuler revient sur la chose défaite ; un refus garde la chose ouverte.
+  const defaite = champs.geste === 'annuler' ? (lireDecisionsRoles(r.decisions).dernier?.cles[0] ?? null) : null;
   const refus = deciderRole(r.decisions, lireJson(r.roles), champs);
-  return `${lien({ etape: champs.etape ?? '' })}${refus ? `&erreur=${encodeURIComponent(refus)}` : ''}`;
+  return `${lien({ etape: champs.etape ?? '', chose: defaite ?? (refus ? (champs.cle ?? null) : null) })}${refus ? `&erreur=${encodeURIComponent(refus)}` : ''}`;
 }

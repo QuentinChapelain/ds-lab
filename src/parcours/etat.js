@@ -155,8 +155,9 @@ const TEMPS = /** @type {const} */ ([
 ]);
 
 /**
- * @typedef {{ roles: string, captures: string, decisions: string, site: Site }} RevueParRole  roles : le fichier
- *   roles.json de la mesure ; captures : l'adresse de son dossier ; decisions : sorties/decisions-roles.json
+ * @typedef {{ roles: string, captures: string, decisions: string, site: Site, marque: boolean }} RevueParRole  roles : le fichier
+ *   roles.json de la mesure ; captures : l'adresse de son dossier ; decisions : sorties/decisions-roles.json ; marque :
+ *   la marque du site est écrite, la revue s'ouvre (D114)
  */
 
 /**
@@ -613,14 +614,16 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null, mainte
     };
   };
   let dette = enDette ? detteDuSite() : null;
-  // La revue par rôle (D113) : la mesure du premier site, si ses rôles sont relevés ; les décisions dans les sorties.
+  // La revue par rôle (D113) : la mesure du premier site, si ses rôles sont relevés ; les décisions dans les sorties ;
+  // elle s'ouvre depuis la marque, une fois la marque écrite (D114).
   /** @type {RevueParRole | null} */
   let revueParRole = null;
   if (premierEcran?.html) {
     const dossier = premierEcran.html.replace(/[\\/][^\\/]+$/, '');
     const fichier = join(dossier, 'roles.json');
     const roles = existsSync(fichier) ? lireJson(fichier) : null;
-    if (roles?.releves) revueParRole = { roles: fichier, captures: href(dossier), decisions: join(sorties, DECISIONS_ROLES), site: premierEcran.site };
+    const d = premierEcran.site.dossierMarque;
+    if (roles?.releves) revueParRole = { roles: fichier, captures: href(dossier), decisions: join(sorties, DECISIONS_ROLES), site: premierEcran.site, marque: !!d && existsSync(join(d, RESOLVER)) };
   }
   // Des sources qui ne sont pas celles du site mesuré (D107) : jugées sur sa mesure, dites au moment de la dette.
   /** @returns {string | null} */

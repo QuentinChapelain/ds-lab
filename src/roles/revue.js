@@ -8,7 +8,10 @@
  *   - Une décision : accepté (le rôle proposé), changé (le rôle choisi), hors système (la valeur d'aujourd'hui gardée),
  *     plus tard, ou repris (une chose d'office rouverte, qui attend sa décision). Elle vaut pour la chose, sur toutes les
  *     pages où elle paraît ; la propagation à des choses voisines est un autre pas.
- *   - Les compteurs de l'écran sont ceux du fichier ; « reste » compte ce qui attend encore, plus tard compris comme fait.
+ *   - Les compteurs de l'écran sont ceux du fichier ; « reste » compte ce qui attend encore, plus tard compris comme fait ;
+ *     l'avancement, un seul compte, est son complément.
+ *   - Choisir le rôle proposé, c'est l'accepter. Le dernier geste est gardé avec ce qu'il a remplacé : « Annuler » le
+ *     défait, une fois.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +22,8 @@ import { flattenTokens } from '../tokens/roles.js';
 /** @typedef {import('./roles.js').Chose} Chose */
 /** @typedef {'accepté' | 'changé' | 'hors système' | 'plus tard' | 'repris'} Geste */
 /** @typedef {{ geste: Geste, role: string | null, nom: string }} Decision  nom : celui de la chose, pour qui lit le fichier */
-/** @typedef {{ decisions: Record<string, Decision> }} Decisions  par clé de chose */
+/** @typedef {{ cles: string[], avant: Record<string, Decision | null>, texte: string }} Dernier  le dernier geste, pour « Annuler » */
+/** @typedef {{ decisions: Record<string, Decision>, dernier?: Dernier | null }} Decisions  par clé de chose ; dernier : le dernier geste */
 /** @typedef {{ chose: Chose, decision: Decision | null }} Ligne */
 /** @typedef {{ titre: string, lignes: Ligne[], toutAccepter: number }} Groupe  toutAccepter : les proposées encore à décider */
 /**
@@ -27,10 +31,14 @@ import { flattenTokens } from '../tokens/roles.js';
  * @property {{ cle: string, titre: string }[]} etapes      le gabarit s'il y en a un, puis chaque page
  * @property {{ cle: string, gabarit: boolean, numero: number, total: number, nom: string, page: import('./roles.js').PageDeRoles | null }} etape
  *   page : celle qu'on montre à droite (pour le gabarit, la première)
- * @property {{ aDecider: number, deja: number }} compteurs  ceux du fichier
+ * @property {{ aToi: number, propose: number, regle: number, composant: number }} compteurs  ceux du fichier, en deux groupes :
+ *   à décider (à toi, proposé), déjà attribué (règle, composant)
  * @property {Groupe[]} groupes
+ * @property {Ligne[]} file                                  les lignes de l'étape, dans l'ordre des groupes
  * @property {Ligne | null} ouverte
  * @property {number} reste
+ * @property {{ faites: number, total: number }} avancement  un seul compte : ce qui est tranché sur ce que l'étape porte
+ * @property {Dernier | null} dernier                        le dernier geste, s'il touche une chose de l'étape
  * @property {Ligne[]} deja                                  les choses d'office de l'étape, pas reprises
  * @property {{ decisions: number, plusTard: number, pourToutes: number, suivante: string | null } | null} fin
  */
@@ -67,15 +75,15 @@ function coupe(d) {
 
 /** Les décisions d'une partie ; aucune si le fichier n'existe pas. @param {string} fichier @returns {Decisions} */
 export function lireDecisionsRoles(fichier) {
-  if (!existsSync(fichier)) return { decisions: {} };
+  if (!existsSync(fichier)) return { decisions: {}, dernier: null };
   const d = JSON.parse(readFileSync(fichier, 'utf8'));
   if (!d || typeof d.decisions !== 'object' || Array.isArray(d.decisions)) throw new Error(`${fichier} : « decisions » (un objet) est attendu`);
-  return { decisions: d.decisions };
+  return { decisions: d.decisions, dernier: d.dernier ?? null };
 }
 
 /** @param {string} fichier @param {Decisions} d */
 function ecrire(fichier, d) {
-  const doc = { $description: 'Les décisions de la revue par rôle (D113), par clé de chose : accepté, changé, hors système, plus tard, repris.', decisions: d.decisions };
+  const doc = { $description: 'Les décisions de la revue par rôle (D113), par clé de chose : accepté, changé, hors système, plus tard, repris ; dernier : le dernier geste et ce qu’il a remplacé, pour « Annuler » (D114).', decisions: d.decisions, dernier: d.dernier ?? null };
   writeFileSync(fichier, `${JSON.stringify(doc, null, 2)}\n`);
 }
 
@@ -123,10 +131,13 @@ export function vueDeLaRevue(roles, d, o = {}) {
   return {
     etapes: cles.map((k) => ({ cle: k, titre: k === 'gabarit' ? 'Le gabarit' : `Page ${k}` })),
     etape: { cle, gabarit, numero, total: roles.pages.length, nom: gabarit ? 'Le gabarit' : page.nom, page },
-    compteurs: { aDecider: compte.propose + compte.aToi, deja: compte.composant + compte.regle },
+    compteurs: { aToi: compte.aToi, propose: compte.propose, regle: compte.regle, composant: compte.composant },
     groupes,
+    file: enOrdre,
     ouverte,
     reste,
+    avancement: { faites: lignes.length - reste, total: lignes.length },
+    dernier: d.dernier && d.dernier.cles.some((k) => lignes.some((l) => l.chose.cle === k)) ? d.dernier : null,
     deja: roles.choses
       .filter((c) => dans(cle, c) && !aDecider(c) && !d.decisions[c.cle])
       .sort((a, b) => a.ordre - b.ordre)
@@ -146,43 +157,58 @@ export function vueDeLaRevue(roles, d, o = {}) {
  * Un geste de l'écran, gardé dans le fichier des décisions. Rend la raison d'un refus en une phrase, ou null.
  * @param {string} fichier @param {Roles} roles
  * @param {{ geste?: string, cle?: string, role?: string, groupe?: string, etape?: string }} g
- *   geste : accepter, choisir (avec role), hors, plus-tard, reprendre (une chose d'office), tout-accepter (avec groupe
- *   et etape)
+ *   geste : accepter, choisir (avec role ; le rôle proposé est accepté), hors, plus-tard, reprendre (une chose d'office),
+ *   tout-accepter (avec groupe et etape), annuler (le dernier geste)
  * @returns {string | null}
  */
 export function deciderRole(fichier, roles, g) {
   const d = lireDecisionsRoles(fichier);
+  /** Garde les décisions, avec le geste et ce qu'il remplace. @param {Chose[]} choses @param {(c: Chose) => Decision} decision @param {string} texte */
+  const garder = (choses, decision, texte) => {
+    const avant = Object.fromEntries(choses.map((c) => [c.cle, d.decisions[c.cle] ?? null]));
+    for (const c of choses) d.decisions[c.cle] = decision(c);
+    d.dernier = { cles: choses.map((c) => c.cle), avant, texte };
+    ecrire(fichier, d);
+    return null;
+  };
+  if (g.geste === 'annuler') {
+    if (!d.dernier) return 'Rien à annuler.';
+    for (const [k, v] of Object.entries(d.dernier.avant)) {
+      if (v) d.decisions[k] = v;
+      else delete d.decisions[k];
+    }
+    d.dernier = null;
+    ecrire(fichier, d);
+    return null;
+  }
   if (g.geste === 'tout-accepter') {
     const groupe = vueDeLaRevue(roles, d, { etape: g.etape }).groupes.find((x) => x.titre === g.groupe);
     if (!groupe) return `Le groupe ${g.groupe ?? ''} n’est pas sur cette page.`;
-    for (const l of groupe.lignes)
-      if (attend(l) && l.chose.source === 'proposé' && l.chose.role) d.decisions[l.chose.cle] = { geste: 'accepté', role: l.chose.role, nom: l.chose.nom };
-    ecrire(fichier, d);
-    return null;
+    const prises = groupe.lignes.filter((l) => attend(l) && l.chose.source === 'proposé' && l.chose.role).map((l) => l.chose);
+    if (!prises.length) return `${groupe.titre} : aucune proposition à accepter.`;
+    return garder(prises, (c) => ({ geste: 'accepté', role: c.role, nom: c.nom }), `${prises.length} ${prises.length > 1 ? 'propositions acceptées' : 'proposition acceptée'} : ${groupe.titre}.`);
   }
   const c = roles.choses.find((x) => x.cle === g.cle);
   if (!c) return 'Cette chose n’est plus dans la mesure : la page a été mesurée de nouveau.';
   const avant = d.decisions[c.cle];
-  /** @param {Geste} geste @param {string | null} role */
-  const poser = (geste, role) => {
-    d.decisions[c.cle] = { geste, role, nom: c.nom };
-    ecrire(fichier, d);
-    return null;
-  };
+  const propose = avant?.geste === 'repris' ? avant.role : c.role;
+  /** @param {Geste} geste @param {string | null} role @param {string} dit */
+  const poser = (geste, role, dit) => garder([c], () => ({ geste, role, nom: c.nom }), `${c.nom} : ${dit}.`);
   switch (g.geste) {
-    case 'accepter': {
-      const role = avant?.geste === 'repris' ? avant.role : c.role;
-      return role ? poser('accepté', role) : `${c.nom} : rien à accepter, aucun rôle n’est proposé.`;
-    }
+    case 'accepter':
+      return propose ? poser('accepté', propose, `${propose}, accepté`) : `${c.nom} : rien à accepter, aucun rôle n’est proposé.`;
     case 'choisir':
-      return rolesAuChoix(c.genre).some((r) => r.role === g.role) ? poser('changé', /** @type {string} */ (g.role)) : `${c.nom} : ${g.role ?? 'aucun rôle'} n’est pas un rôle à choisir pour cette chose.`;
+      if (!g.role) return `${c.nom} : choisis un rôle dans la liste.`;
+      if (!rolesAuChoix(c.genre).some((r) => r.role === g.role)) return `${c.nom} : ${g.role} n’est pas un rôle à choisir pour cette chose.`;
+      // Choisir le rôle proposé, c'est l'accepter.
+      return g.role === propose ? poser('accepté', g.role, `${g.role}, accepté`) : poser('changé', g.role, `${g.role}, choisi`);
     case 'hors':
-      return poser('hors système', null);
+      return poser('hors système', null, 'la valeur d’aujourd’hui, gardée');
     case 'plus-tard':
-      return poser('plus tard', null);
+      return poser('plus tard', null, 'plus tard');
     case 'reprendre':
       if (aDecider(c) || avant) return `${c.nom} : déjà dans la file.`;
-      return poser('repris', c.role);
+      return poser('repris', c.role, 'reprise, dans la file');
     default:
       return `Geste inconnu : ${g.geste ?? 'aucun'}.`;
   }

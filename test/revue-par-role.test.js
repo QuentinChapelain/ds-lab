@@ -21,6 +21,16 @@
  *       survol ;
  *   RP8 la fin de page : « Page terminée », combien de décisions, combien valent pour toutes les pages, puis « Page
  *       suivante » ; la dernière page le dit.
+ * Les reprises de l'écran (D114), sur les mêmes pages :
+ *   RP9  la marque d'abord : sans marque écrite, l'écran le dit, ne propose aucun geste et mène à la marque ; avec la
+ *        marque, la revue s'ouvre ;
+ *   RP10 une chose à la fois : un seul panneau, celui de la chose en cours, et un seul formulaire de décision ; dessous,
+ *        la file de l'étape ; le dernier geste se lit avec « Annuler », qui le défait, groupe compris ;
+ *   RP11 l'avancement, un seul compte : « faites / total » de l'étape, plus de « restent » ;
+ *   RP12 la hiérarchie des gestes : proposé, « Accepter » en principal, le rôle proposé coché, « Choisir un autre rôle »
+ *        replié ; rien de proposé, la liste ouverte sous « Choisis un rôle », sans « Choisir un autre rôle » ; garder et
+ *        plus tard toujours discrets ; choisir le rôle proposé, c'est l'accepter ;
+ *   RP13 le geste de groupe dit « Accepter les n propositions », jamais « Tout accepter ».
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,7 +43,7 @@ import { startFixtureServers } from './helpers/serveur.js';
 import { runComposants } from '../src/composants/run.js';
 import { rolesDuReleve } from '../src/roles/roles.js';
 import { deciderRole, lireDecisionsRoles, rolesAuChoix, vueDeLaRevue } from '../src/roles/revue.js';
-import { ecranDeLaRevueParRole } from '../src/parcours/revue-par-role.js';
+import { ecranDeLaRevueParRole, revueServie } from '../src/parcours/revue-par-role.js';
 import { servir } from '../src/parcours/serveur.js';
 import { FIN_JETONS } from '../src/parcours/ecrans.js';
 
@@ -63,6 +73,8 @@ const texte = (html) => html.replace(/<style>.*?<\/style>/s, '').replace(/<[^>]+
 const ecran = (v, o = {}) => ecranDeLaRevueParRole(v, { produit: 'Orbe Café', fil: '<nav class="fil"></nav>', captures: '/sorties/m', marque: null, avec: false, ...o });
 /** Les lignes de la file, dans l'ordre : une ligne ne contient aucune autre ligne. @param {string} h */
 const lignes = (h) => [...h.matchAll(/<li class="chose[^"]*"[^>]*>(.*?)<\/li>/gs)].map((m) => m[1]);
+/** Le panneau de la chose en cours. @param {string} h */
+const panneauDe = (h) => /** @type {RegExpExecArray} */ (/<section class="panneau"[^>]*>(.*?)<\/section>/s.exec(h))[1];
 /** Les choses de la file d'une étape. @param {'gabarit' | number} etape */
 const file = (etape) =>
   roles.choses.filter((c) => (etape === 'gabarit' ? c.gabarit : !c.gabarit && c.premiere === roles.pages[etape - 1].rang) && (c.source === 'proposé' || c.source === 'à toi'));
@@ -80,9 +92,9 @@ test('RP1 l’écran est lu dans roles.json : ses chiffres, sa file dans l’ord
     const v = vueDeLaRevue(roles, { decisions: {} }, { etape });
     const h = ecran(v);
     const t = texte(h);
-    // Les compteurs sont ceux du fichier.
-    assert.ok(t.includes(`${compte.propose + compte.aToi} À décider`), `${etape} : à décider`);
-    assert.ok(t.includes(`${compte.composant + compte.regle} Déjà attribué, à consulter`), `${etape} : déjà attribué`);
+    // Les compteurs sont ceux du fichier, en deux groupes (D114).
+    assert.ok(t.includes(`À décider À toi ${compte.aToi} Proposé ${compte.propose}`), `${etape} : à décider`);
+    assert.ok(t.includes(`Déjà attribué, à consulter Règle ${compte.regle}`) && t.includes(`Composant ${compte.composant}`), `${etape} : déjà attribué`);
     // La file : les proposées et les à toi de l'étape, dans l'ordre de la page, et rien d'autre.
     const attendues = file(etape).sort((a, b) => a.ordre - b.ordre);
     const l = lignes(h);
@@ -102,17 +114,17 @@ test('RP1 l’écran est lu dans roles.json : ses chiffres, sa file dans l’ord
   const v = vueDeLaRevue(roles, { decisions: {} }, { etape: 1 });
   const h = ecran(v);
   assert.match(texte(h), /Revue par rôle .*Page 1 sur 2 · une/);
-  // Une ligne : le nom en mots d'usage, la raison, la source en mots, le rôle proposé.
+  // La chose ouverte (D114) : le nom en mots d'usage, la raison, la source en mots, le rôle proposé ; la file la nomme.
   const bouton = roles.choses.find((c) => c.genre === 'fond' && c.composant === 'Button' && c.partie === 'plein');
   assert.ok(bouton && bouton.source === 'proposé');
   assert.equal(bouton.nom, 'Bouton « Commander », fond');
-  const ligne = lignes(h).find((x) => x.includes('Bouton « Commander », fond'));
-  assert.ok(ligne, 'la ligne du bouton plein');
-  assert.match(texte(ligne), /Proposé/);
-  assert.ok(texte(ligne).includes(String(bouton.role)));
-  assert.ok(texte(ligne).includes(bouton.raison));
-  const aToi = lignes(h).find((x) => /À toi, sans proposition/.test(x));
-  assert.ok(aToi, 'une chose à toi');
+  assert.ok(lignes(h).some((x) => x.includes('Bouton « Commander », fond')), 'la ligne du bouton plein');
+  const pb = panneauDe(ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 1, chose: bouton.cle })));
+  assert.match(texte(pb), /^ ?Proposé /);
+  assert.ok(texte(pb).includes(String(bouton.role)));
+  assert.ok(texte(pb).includes(bouton.raison));
+  const toi = file(1).find((c) => c.source === 'à toi');
+  assert.ok(toi && /À toi, sans proposition/.test(panneauDe(ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 1, chose: toi.cle })))), 'une chose à toi');
   // Sans texte à elle, une chose se nomme par l'endroit et le genre : « Contenu, fond ».
   assert.ok(roles.choses.some((c) => c.genre === 'aplat' && c.nom === 'Contenu, fond'));
   // Un fond avec son texte : le texte posé dans l'encart se tranche avec les aplats ; un texte sur le fond de la page, non.
@@ -191,7 +203,7 @@ test('RP4 déjà attribué : replié, par source ; change l’aspect seulement c
   const office = roles.choses.filter((c) => !c.gabarit && c.premiere === roles.pages[0].rang && (c.source === 'composant' || c.source === 'règle'));
   assert.equal(v.deja.length, office.length);
   const h = ecran(v);
-  assert.match(h, /<details class="deja"><summary>/);
+  assert.match(h, /<details class="deja" id="deja"><summary>/);
   assert.match(texte(h), /Par le composant .*Par une règle/);
   assert.match(texte(h), /Aucune marque saisie : rien n’est marqué\./);
   assert.doesNotMatch(texte(h), /Change l’aspect/);
@@ -226,7 +238,8 @@ test('RP5 « Tout accepter (n) » : les proposées encore à décider du groupe,
   assert.ok(g, 'un groupe d’au moins deux proposées');
   const proposees = g.lignes.filter((l) => l.chose.source === 'proposé' && l.chose.role);
   assert.equal(g.toutAccepter, proposees.length);
-  assert.match(texte(ecran(v)), new RegExp(`Tout accepter \\(${g.toutAccepter}\\)`));
+  // Le geste paraît avec la chose ouverte de son groupe, sous son nom de D114.
+  assert.match(texte(ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 1, chose: proposees[0].chose.cle }))), new RegExp(`Accepter les ${g.toutAccepter} propositions`));
   assert.equal(deciderRole(f, roles, { geste: 'hors', cle: proposees[0].chose.cle }), null);
   const g2 = /** @type {any} */ (vueDeLaRevue(roles, lireDecisionsRoles(f), { etape: 1 }).groupes.find((x) => x.titre === g.titre));
   assert.equal(g2.toutAccepter, proposees.length - 1);
@@ -303,4 +316,101 @@ test('RP8 la fin de page : page terminée, les décisions et ce qui vaut pour to
   for (const c of file('gabarit')) deciderRole(f, roles, { geste: 'hors', cle: c.cle });
   const g = vueDeLaRevue(roles, lireDecisionsRoles(f), { etape: 'gabarit' });
   assert.deepEqual([g.fin?.decisions, g.fin?.pourToutes, g.fin?.suivante], [file('gabarit').length, file('gabarit').length, '1']);
+});
+
+/** Un état de partie réduit à ce que lit la revue. @param {string | null} dossierMarque @param {string} decisions */
+const etatDe = (dossierMarque, decisions) =>
+  /** @type {any} */ ({
+    produit: 'Orbe Café',
+    moment: 'fondations',
+    courante: { temps: 'Décider', cle: 'decisions', nom: 'Décisions' },
+    revoir: ['marque'],
+    revueParRole: { roles: join(dir, 'roles.json'), captures: '/sorties/m', decisions, site: { pages: [], noms: {}, origine: site.origin, dossierMarque }, marque: !!dossierMarque },
+  });
+
+test('RP9 la marque d’abord : sans marque, l’écran le dit et mène à la marque ; avec, la revue s’ouvre', () => {
+  const sans = /** @type {string} */ (revueServie(etatDe(null, neuf()), new URLSearchParams()));
+  assert.match(texte(sans), /La revue s’ouvre quand ta marque est saisie/);
+  assert.match(sans, /<a class="suivante" href="\/\?voir=marque">Aller à ta marque<\/a>/);
+  assert.doesNotMatch(sans, /<form|<section class="panneau"/);
+  const avec = /** @type {string} */ (revueServie(etatDe(join(process.cwd(), 'tokens', 'orbe-cafe'), neuf()), new URLSearchParams()));
+  assert.match(avec, /<section class="panneau"/);
+  assert.doesNotMatch(texte(avec), /quand ta marque est saisie/);
+});
+
+test('RP10 une chose à la fois : un panneau, un formulaire de décision, la file dessous ; « Annuler » défait le dernier geste', () => {
+  const f = neuf();
+  const v = vueDeLaRevue(roles, lireDecisionsRoles(f), { etape: 1 });
+  const h = ecran(v);
+  assert.equal(h.match(/<section class="panneau"/g)?.length, 1);
+  assert.equal(h.match(/<form [^>]*class="decider"/g)?.length, 1);
+  assert.ok(texte(panneauDe(h)).includes(/** @type {any} */ (v.ouverte).chose.nom));
+  // La file vient après le panneau : chaque chose de l'étape, un lien qui l'ouvre, sans geste à elle.
+  assert.ok(h.indexOf('<ol class="choses">') > h.indexOf('<section class="panneau"'));
+  assert.equal(lignes(h).length, file(1).length);
+  for (const l of lignes(h)) assert.doesNotMatch(l, /<form|<button/);
+  // Un geste, puis « Annuler » : la décision s'en va.
+  const [a, b] = file(1).filter((c) => c.source === 'proposé');
+  assert.equal(deciderRole(f, roles, { geste: 'accepter', cle: a.cle }), null);
+  const h2 = ecran(vueDeLaRevue(roles, lireDecisionsRoles(f), { etape: 1 }));
+  assert.match(texte(h2), new RegExp(`${a.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} : ${a.role}, accepté\\. Annuler`));
+  assert.equal(deciderRole(f, roles, { geste: 'annuler' }), null);
+  assert.equal(lireDecisionsRoles(f).decisions[a.cle], undefined);
+  assert.doesNotMatch(ecran(vueDeLaRevue(roles, lireDecisionsRoles(f), { etape: 1 })), /<form class="dernier"/);
+  assert.match(String(deciderRole(f, roles, { geste: 'annuler' })), /Rien à annuler/);
+  // Annuler un changement remet la décision d'avant, pas le vide.
+  assert.equal(deciderRole(f, roles, { geste: 'hors', cle: b.cle }), null);
+  assert.equal(deciderRole(f, roles, { geste: 'plus-tard', cle: b.cle }), null);
+  assert.equal(deciderRole(f, roles, { geste: 'annuler' }), null);
+  assert.equal(lireDecisionsRoles(f).decisions[b.cle].geste, 'hors système');
+  // Un geste de groupe s'annule en entier.
+  const g = /** @type {any} */ (vueDeLaRevue(roles, lireDecisionsRoles(f), { etape: 1 }).groupes.find((x) => x.toutAccepter >= 2));
+  const avant = JSON.stringify(lireDecisionsRoles(f).decisions);
+  assert.equal(deciderRole(f, roles, { geste: 'tout-accepter', groupe: g.titre, etape: '1' }), null);
+  assert.notEqual(JSON.stringify(lireDecisionsRoles(f).decisions), avant);
+  assert.equal(deciderRole(f, roles, { geste: 'annuler' }), null);
+  assert.equal(JSON.stringify(lireDecisionsRoles(f).decisions), avant);
+});
+
+test('RP11 l’avancement, un seul compte : faites sur total de l’étape', () => {
+  const f = neuf();
+  const n = file(1).length;
+  const t0 = texte(ecran(vueDeLaRevue(roles, lireDecisionsRoles(f), { etape: 1 })));
+  assert.ok(t0.includes(`0 / ${n}`), t0.slice(0, 400));
+  assert.doesNotMatch(t0, /\brestent?\b/);
+  for (const c of file(1).slice(0, 2)) deciderRole(f, roles, { geste: 'hors', cle: c.cle });
+  const h = ecran(vueDeLaRevue(roles, lireDecisionsRoles(f), { etape: 1 }));
+  assert.ok(texte(h).includes(`2 / ${n}`));
+  assert.match(h, new RegExp(`<progress max="${n}" value="2"`));
+});
+
+test('RP12 la hiérarchie des gestes : accepter ou choisir un rôle en principal ; garder et plus tard, discrets', () => {
+  const p = /** @type {any} */ (file(1).find((c) => c.source === 'proposé'));
+  const hp = panneauDe(ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 1, chose: p.cle })));
+  assert.match(hp, /<button type="submit" name="geste" value="choisir" class="principal">Accepter<\/button>/);
+  assert.match(hp, new RegExp(`<input type="radio" name="role" value="${p.role.replace(/\./g, '\\.')}" checked>`));
+  assert.match(hp, /<details class="autre"><summary>Choisir un autre rôle<\/summary>/);
+  assert.equal(hp.match(/ checked/g)?.length, 1);
+  const t = /** @type {any} */ (file(1).find((c) => c.source === 'à toi'));
+  const ht = panneauDe(ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 1, chose: t.cle })));
+  assert.match(ht, /<legend>Choisis un rôle<\/legend>/);
+  assert.match(ht, /class="principal">Choisis un rôle<\/button>/);
+  assert.doesNotMatch(ht, /Choisir un autre rôle|checked/);
+  for (const h of [hp, ht]) {
+    assert.match(h, /value="hors" class="discret">Garder la valeur d’aujourd’hui<\/button>/);
+    assert.match(h, /value="plus-tard" class="discret">Plus tard<\/button>/);
+  }
+  // Choisir le rôle proposé, c'est l'accepter ; choisir sans rôle est refusé.
+  const f = neuf();
+  assert.equal(deciderRole(f, roles, { geste: 'choisir', cle: p.cle, role: p.role }), null);
+  assert.equal(lireDecisionsRoles(f).decisions[p.cle].geste, 'accepté');
+  assert.match(String(deciderRole(f, roles, { geste: 'choisir', cle: t.cle })), /choisis un rôle/);
+});
+
+test('RP13 le geste de groupe : « Accepter les n propositions », jamais « Tout accepter »', () => {
+  const v = vueDeLaRevue(roles, { decisions: {} }, { etape: 1 });
+  const g = /** @type {any} */ (v.groupes.find((x) => x.toutAccepter >= 2));
+  const h = ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 1, chose: g.lignes.find((/** @type {any} */ l) => l.chose.source === 'proposé').chose.cle }));
+  assert.ok(texte(panneauDe(h)).includes(`Accepter les ${g.toutAccepter} propositions`));
+  for (const k of [1, 2, 'gabarit']) assert.doesNotMatch(texte(ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: /** @type {any} */ (k) }))), /Tout accepter/);
 });
