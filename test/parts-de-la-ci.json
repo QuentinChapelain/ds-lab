@@ -62,6 +62,7 @@
       "test/police-consigne.test.js",
       "test/police-garde-fous.test.js",
       "test/reduce.test.js",
+      "test/revue-par-role.test.js",
       "test/roles-d-office.test.js",
       "test/roles-paires.test.js",
       "test/roles-statuts.test.js"

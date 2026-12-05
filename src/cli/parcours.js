@@ -48,6 +48,7 @@ import { refusDuDossier } from '../parcours/jeu.js';
 import { feuillesEnDirect, ficheDe, guide, pageEnDirect } from '../parcours/remise.js';
 import { COMPOSANTS } from '../parcours/diapason.js';
 import { lignesDuRegard, regarderSite } from '../parcours/regarder.js';
+import { gesteDeLaRevue, revueServie } from '../parcours/revue-par-role.js';
 import { SERVI, bandeDuVieuxCode, faitDuVieuxCode, refusALaRacine, versionDuClone } from '../parcours/parties.js';
 import { assurerSiteDemo } from '../lib/site-demo.js';
 
@@ -196,6 +197,11 @@ await lancer('parcours', async () => {
           if (!COMPOSANTS.some((c) => c.cle === cle)) return null;
           return { type: 'text/html; charset=utf-8', corps: ecranDesFiches(ecrire().etat, cle, ficheDe(cle)) };
         }
+        // La revue par rôle (D113), à côté de l'ancienne revue, dès qu'une mesure a ses rôles relevés.
+        if (chemin === '/roles') {
+          const h = revueServie(ecrire().etat, q);
+          return h ? { type: 'text/html; charset=utf-8', corps: h } : null;
+        }
         if (chemin === '/guide') {
           const { etat } = ecrire();
           return etat.remise && etat.bilan ? { type: 'text/html; charset=utf-8', corps: ecranDuGuide(etat, guide(etat.remise, etat.bilan)) } : null;
@@ -223,6 +229,7 @@ await lancer('parcours', async () => {
         return { type: 'text/html; charset=utf-8', corps: pageEnDirect(await r.text(), r.url || adresse, { ...feuillesEnDirect(vue.dossierAjout), liens }) };
       },
       poster: async (chemin, c) => {
+        if (chemin === '/pages/roles') return gesteDeLaRevue(ecrire().etat, c);
         if (chemin === '/pages/retirer') retirerPage(fichier, c.site ?? '', c.page ?? '');
         else if (chemin === '/pages/copier') return new URLSearchParams({ copie: copierMessage(fichier) ? 'ok' : 'non' });
         else if (chemin === '/pages/marque/echanger') echangerAccent(fichier);

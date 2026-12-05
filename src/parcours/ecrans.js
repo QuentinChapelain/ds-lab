@@ -362,7 +362,7 @@ export function lectureDe(e, cle) {
  *   rafraichir?: boolean, regles?: string, lecture?: Lecture | null }} o
  *   regles : des règles de style propres à l'écran, aux mêmes valeurs que le reste (variables, mots-clés)
  */
-function gabarit(o) {
+export function gabarit(o) {
   const l = o.lecture;
   const revoir = l
     ? `<p class="revoir">${esc(`Tu revois ${l.temps}${l.ecrans.length > 1 ? ' :' : '.'}`)}${l.ecrans.length > 1 ? l.ecrans.map((x) => (x.href ? `<a href="${esc(x.href)}">${esc(x.nom)}</a>` : `<span aria-current="page">${esc(x.nom)}</span>`)).join('') : ''}</p>`
@@ -712,7 +712,9 @@ ${v.familles.map((f) => rang(f.compte, f.titre, f.note, f.valeurs.length ? (f.cl
   const couleurs = c.couleursRelevees
     ? ''
     : `<div class="encart"><strong>Couleurs pas encore relevées</strong><small>Pour compter les versions à ce qu’on voit, fond et texte compris, demande au chat de refaire la mesure.</small></div>\n`;
-  const composants = `<section class="groupe" aria-labelledby="t-composants"><div class="titre-bloc"><h2 id="t-composants">Les composants</h2><a href="${esc(d.composantsHref)}">Voir tous les composants</a></div>
+  // La revue par rôle (D113), à côté de l'ancienne : un lien, dès que la mesure a ses rôles relevés.
+  const parRole = e.revueParRole ? '<a href="/roles">Ouvrir la revue par rôle</a>' : '';
+  const composants = `<section class="groupe" aria-labelledby="t-composants"><div class="titre-bloc"><h2 id="t-composants">Les composants</h2><a href="${esc(d.composantsHref)}">Voir tous les composants</a>${parRole}</div>
 ${attente}${couleurs}<div class="empiles">
 ${c.types.map((t) => ligneDeComposant(t, d.captures, d.tailles)).join('\n')}
 </div>

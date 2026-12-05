@@ -6,7 +6,8 @@
  * Une page qui ne se charge pas (panne, statut HTTP d'erreur) n'est pas relevée ; le constat est écrit sans elle et la
  * commande sort en 2. Aucune page relevée : rien n'est écrit.
  */
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveAddresses, groupByHost } from '../lib/addresses.js';
 import { lireJson } from '../lib/fichiers.js';
@@ -26,6 +27,8 @@ import { rolesDuReleve, valeursDeMarque } from '../roles/roles.js';
 
 /** Densité des captures : pixels de l'image par px CSS. */
 const DENSITE = 2;
+/** Qualité de la capture d'une page entière (JPEG) : de quoi repérer une chose, sans peser (D113). */
+const QUALITE_PAGE = 70;
 
 const PKG = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
 
@@ -90,6 +93,8 @@ export async function runComposants(opts) {
   const elements = [];
   /** @type {Map<string, Buffer>} */
   const images = new Map();
+  /** Les captures des pages entières (D113), écrites à part, dans `pages/`. @type {Map<string, Buffer>} */
+  const capturesDePages = new Map();
   const browser = await lancerChromium();
   try {
     // Captures à densité 2, nettes sur un téléphone ; les mesures sont en px CSS, la densité ne les change pas (D47).
@@ -109,7 +114,18 @@ export async function runComposants(opts) {
         const id = (/** @type {number | null} */ n) => (n === null ? null : idDe(i, n));
         for (const e of await releverElements(page, { pieces: rangs(false), blocs: rangs(true) }))
           elements.push({ ...e, page: i, piece: id(e.piece), racine: id(e.racine), bloc: id(e.bloc) });
-        pages.push({ adresse: url, nom, statut: nav.status });
+        // La page entière, à 1 px CSS par pixel, pour la revue par rôle (D113) : une image qui échoue n'arrête rien.
+        /** @type {import('./constat.js').CaptureDePage | null} */
+        let capture = null;
+        try {
+          const [largeur, hauteur] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
+          const chemin = `pages/${i}.jpg`;
+          capturesDePages.set(chemin, await page.screenshot({ fullPage: true, type: 'jpeg', quality: QUALITE_PAGE, scale: 'css', animations: 'disabled' }));
+          capture = { chemin, largeur, hauteur };
+        } catch (e) {
+          log(`${url} : capture de la page non prise (${String(/** @type {any} */ (e)?.message ?? e).split('\n')[0]})`);
+        }
+        pages.push({ adresse: url, nom, statut: nav.status, capture });
         onglets.set(i, page);
         log(`${url} : ${releve.length} lignes de relevé (pièces et blocs)`);
       } catch (e) {
@@ -153,7 +169,7 @@ export async function runComposants(opts) {
     direRefusees(context, log);
     const constat = construireConstat(brut, decisions, { nom: opts.nom, classement });
     const dir = await freeOutputDir(outRoot, hotes[0], stampOf(now));
-    const fichiers = [...(await ecrireConstat(dir, brut, constat, images)), await ecrireRoles(dir, rolesDuReleve(brut, { classement, marque: opts.marque ? valeursDeMarque(opts.marque) : null }))];
+    const fichiers = [...(await ecrireConstat(dir, brut, constat, images)), await ecrireRoles(dir, rolesDuReleve(brut, { classement, marque: opts.marque ? valeursDeMarque(opts.marque) : null })), ...(await ecrirePages(dir, capturesDePages))];
     return { dir, fichiers, constat, tombees: pages.filter((p) => p.erreur).map((p) => `${p.adresse} (${p.erreur})`), imagesTombees: tombees.length };
   } finally {
     await browser.close();
@@ -168,6 +184,21 @@ async function ecrireRoles(dir, roles) {
   const f = join(dir, 'roles.json');
   await writeFile(f, `${JSON.stringify(roles, null, 2)}\n`);
   return f;
+}
+
+/**
+ * Les captures des pages entières (D113), dans `pages/` à côté du constat : elles restent dans la partie.
+ * @param {string} dir @param {Map<string, Buffer>} captures
+ */
+async function ecrirePages(dir, captures) {
+  if (!captures.size) return [];
+  await mkdir(join(dir, 'pages'), { recursive: true });
+  const fichiers = [];
+  for (const [chemin, jpeg] of captures) {
+    await writeFile(join(dir, chemin), jpeg);
+    fichiers.push(join(dir, chemin));
+  }
+  return fichiers;
 }
 
 /**
@@ -190,8 +221,12 @@ export async function recalculer({ releve, decisions, classement, marque, nom, o
       throw new Error(`${join(releve, chemin)} : capture absente du relevé`);
     }
   }
+  // Les captures des pages entières suivent le relevé ; une absente n'est pas une panne : la revue le dit (D113).
+  /** @type {Map<string, Buffer>} */
+  const pages = new Map();
+  for (const p of brut.pages) if (p.capture && existsSync(join(releve, p.capture.chemin))) pages.set(p.capture.chemin, await readFile(join(releve, p.capture.chemin)));
   const constat = construireConstat(brut, d, { nom, classement: classement ? lireClassement(classement) : undefined });
   const dir = await freeOutputDir(outRoot, new URL(brut.site).host, stampOf(now));
-  const fichiers = [...(await ecrireConstat(dir, brut, constat, images)), await ecrireRoles(dir, rolesDuReleve(brut, { classement: classement ? lireClassement(classement) : undefined, marque: marque ? valeursDeMarque(marque) : null }))];
+  const fichiers = [...(await ecrireConstat(dir, brut, constat, images)), await ecrireRoles(dir, rolesDuReleve(brut, { classement: classement ? lireClassement(classement) : undefined, marque: marque ? valeursDeMarque(marque) : null })), ...(await ecrirePages(dir, pages))];
   return { dir, fichiers, constat, tombees: brut.pages.filter((p) => p.erreur).map((p) => `${p.adresse} (${p.erreur})`), imagesTombees: brut.capturesTombees?.length ?? 0 };
 }

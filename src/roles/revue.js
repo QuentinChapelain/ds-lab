@@ -1,0 +1,189 @@
+// @ts-check
+/**
+ * La revue par rôle (D113) : ce que l'écran montre d'une étape (le gabarit, puis chaque page), lu dans roles.json, et les
+ * décisions de l'humain, gardées dans la partie (`sorties/decisions-roles.json`). Sans navigateur ni écran.
+ *   - Une étape porte ce qu'elle a à décider : les choses proposées et à toi qui y paraissent d'abord, et les choses
+ *     d'office que l'humain a reprises. Elles se tranchent par groupe, dans l'ordre du DOM de la page.
+ *   - Le gabarit vient d'abord, une fois : tant qu'il lui reste une chose à décider, l'écran s'ouvre sur lui.
+ *   - Une décision : accepté (le rôle proposé), changé (le rôle choisi), hors système (la valeur d'aujourd'hui gardée),
+ *     plus tard, ou repris (une chose d'office rouverte, qui attend sa décision). Elle vaut pour la chose, sur toutes les
+ *     pages où elle paraît ; la propagation à des choses voisines est un autre pas.
+ *   - Les compteurs de l'écran sont ceux du fichier ; « reste » compte ce qui attend encore, plus tard compris comme fait.
+ */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { COMMUN } from '../tokens/resolver.js';
+import { flattenTokens } from '../tokens/roles.js';
+
+/** @typedef {import('./roles.js').Roles} Roles */
+/** @typedef {import('./roles.js').Chose} Chose */
+/** @typedef {'accepté' | 'changé' | 'hors système' | 'plus tard' | 'repris'} Geste */
+/** @typedef {{ geste: Geste, role: string | null, nom: string }} Decision  nom : celui de la chose, pour qui lit le fichier */
+/** @typedef {{ decisions: Record<string, Decision> }} Decisions  par clé de chose */
+/** @typedef {{ chose: Chose, decision: Decision | null }} Ligne */
+/** @typedef {{ titre: string, lignes: Ligne[], toutAccepter: number }} Groupe  toutAccepter : les proposées encore à décider */
+/**
+ * @typedef {object} Vue
+ * @property {{ cle: string, titre: string }[]} etapes      le gabarit s'il y en a un, puis chaque page
+ * @property {{ cle: string, gabarit: boolean, numero: number, total: number, nom: string, page: import('./roles.js').PageDeRoles | null }} etape
+ *   page : celle qu'on montre à droite (pour le gabarit, la première)
+ * @property {{ aDecider: number, deja: number }} compteurs  ceux du fichier
+ * @property {Groupe[]} groupes
+ * @property {Ligne | null} ouverte
+ * @property {number} reste
+ * @property {Ligne[]} deja                                  les choses d'office de l'étape, pas reprises
+ * @property {{ decisions: number, plusTard: number, pourToutes: number, suivante: string | null } | null} fin
+ */
+
+/** Le fichier des décisions, dans les sorties de la partie. */
+export const DECISIONS_ROLES = 'decisions-roles.json';
+
+const PREFIXES = /** @type {Record<string, string>} */ ({ paire: 'text.', fond: 'background.', aplat: 'background.', bordure: 'border.', style: 'typography.' });
+/** Les rôles qui ne se choisissent pas ici : les états (non relevés, D112) et ceux d'une seule pièce (NM4). */
+const HORS_CHOIX = /\.(hover|pressed)$|disabled|focus|avatar|initials/;
+
+/** @type {{ role: string, phrase: string, reste: string }[] | null} */
+let tous = null;
+
+/**
+ * Les rôles qu'on peut donner à une chose de ce genre, chacun avec la première phrase de sa définition (`$description`),
+ * le reste à part, pour le survol.
+ * @param {Chose['genre']} genre
+ */
+export function rolesAuChoix(genre) {
+  tous ??= [...flattenTokens(JSON.parse(readFileSync(join(COMMUN, 'semantique.tokens.json'), 'utf8')))]
+    .filter(([k, v]) => !k.includes('$') && typeof v?.$description === 'string' && !HORS_CHOIX.test(k))
+    .map(([k, v]) => ({ role: k, ...coupe(v.$description) }));
+  return tous.filter((r) => r.role.startsWith(PREFIXES[genre]));
+}
+
+/** La première phrase d'une définition, et le reste : on coupe au premier point ou point-virgule suivi d'un blanc. @param {string} d */
+function coupe(d) {
+  const i = d.search(/[.;]\s/);
+  if (i < 0) return { phrase: d, reste: '' };
+  const reste = d.slice(i + 1).trim();
+  return { phrase: `${d.slice(0, i).trimEnd()}.`, reste: reste.charAt(0).toUpperCase() + reste.slice(1) };
+}
+
+/** Les décisions d'une partie ; aucune si le fichier n'existe pas. @param {string} fichier @returns {Decisions} */
+export function lireDecisionsRoles(fichier) {
+  if (!existsSync(fichier)) return { decisions: {} };
+  const d = JSON.parse(readFileSync(fichier, 'utf8'));
+  if (!d || typeof d.decisions !== 'object' || Array.isArray(d.decisions)) throw new Error(`${fichier} : « decisions » (un objet) est attendu`);
+  return { decisions: d.decisions };
+}
+
+/** @param {string} fichier @param {Decisions} d */
+function ecrire(fichier, d) {
+  const doc = { $description: 'Les décisions de la revue par rôle (D113), par clé de chose : accepté, changé, hors système, plus tard, repris.', decisions: d.decisions };
+  writeFileSync(fichier, `${JSON.stringify(doc, null, 2)}\n`);
+}
+
+/** Une chose à décider par sa source : proposée, ou rien à proposer. @param {Chose} c */
+const aDecider = (c) => c.source === 'proposé' || c.source === 'à toi';
+/** Une ligne qui attend encore : pas de décision, ou reprise sans décision. @param {Ligne} l */
+const attend = (l) => !l.decision || l.decision.geste === 'repris';
+
+/**
+ * Ce que l'écran montre d'une étape.
+ * @param {Roles} roles @param {Decisions} d
+ * @param {{ etape?: string | number, chose?: string }} [o]  etape : « gabarit » ou le numéro d'une page (1, 2…) ;
+ *   sans elle, la première étape où une chose attend ; chose : la clé de la chose ouverte
+ * @returns {Vue}
+ */
+export function vueDeLaRevue(roles, d, o = {}) {
+  const avecGabarit = roles.choses.some((c) => c.gabarit);
+  const cles = [...(avecGabarit ? ['gabarit'] : []), ...roles.pages.map((_, i) => String(i + 1))];
+  /** @param {string} cle @param {Chose} c */
+  const dans = (cle, c) => (cle === 'gabarit' ? c.gabarit : !c.gabarit && c.premiere === roles.pages[Number(cle) - 1]?.rang);
+  /** @param {string} cle @returns {Ligne[]} */
+  const file = (cle) =>
+    roles.choses
+      .filter((c) => dans(cle, c) && (aDecider(c) || d.decisions[c.cle]))
+      .map((c) => ({ chose: c, decision: d.decisions[c.cle] ?? null }));
+  const demandee = o.etape === undefined ? null : String(o.etape);
+  const cle = demandee && cles.includes(demandee) ? demandee : (cles.find((k) => file(k).some(attend)) ?? cles.find((k) => k !== 'gabarit') ?? 'gabarit');
+  const gabarit = cle === 'gabarit';
+  const numero = gabarit ? 0 : Number(cle);
+  const lignes = file(cle).sort((a, b) => a.chose.ordre - b.chose.ordre);
+
+  /** @type {Map<string, Ligne[]>} */
+  const parGroupe = new Map();
+  for (const l of lignes) parGroupe.set(l.chose.groupe, [...(parGroupe.get(l.chose.groupe) ?? []), l]);
+  const groupes = [...parGroupe].map(([titre, ls]) => ({ titre, lignes: ls, toutAccepter: ls.filter((l) => attend(l) && l.chose.source === 'proposé' && l.chose.role).length }));
+  const enOrdre = groupes.flatMap((g) => g.lignes);
+  const ouverte = enOrdre.find((l) => l.chose.cle === o.chose) ?? enOrdre.find(attend) ?? null;
+  const reste = lignes.filter(attend).length;
+
+  const compte = gabarit ? roles.gabarit : roles.pages[numero - 1];
+  const premiere = gabarit ? Math.min(...roles.choses.filter((c) => c.gabarit).map((c) => c.premiere)) : null;
+  const page = gabarit ? (roles.pages.find((p) => p.rang === premiere) ?? roles.pages[0] ?? null) : roles.pages[numero - 1];
+  const faites = lignes.filter((l) => !attend(l));
+  const suivante = cles[cles.indexOf(cle) + 1] ?? null;
+  return {
+    etapes: cles.map((k) => ({ cle: k, titre: k === 'gabarit' ? 'Le gabarit' : `Page ${k}` })),
+    etape: { cle, gabarit, numero, total: roles.pages.length, nom: gabarit ? 'Le gabarit' : page.nom, page },
+    compteurs: { aDecider: compte.propose + compte.aToi, deja: compte.composant + compte.regle },
+    groupes,
+    ouverte,
+    reste,
+    deja: roles.choses
+      .filter((c) => dans(cle, c) && !aDecider(c) && !d.decisions[c.cle])
+      .sort((a, b) => a.ordre - b.ordre)
+      .map((c) => ({ chose: c, decision: null })),
+    fin: reste
+      ? null
+      : {
+          decisions: faites.length,
+          plusTard: faites.filter((l) => l.decision?.geste === 'plus tard').length,
+          pourToutes: gabarit ? faites.length : faites.filter((l) => l.chose.rangs.length === roles.pages.length).length,
+          suivante,
+        },
+  };
+}
+
+/**
+ * Un geste de l'écran, gardé dans le fichier des décisions. Rend la raison d'un refus en une phrase, ou null.
+ * @param {string} fichier @param {Roles} roles
+ * @param {{ geste?: string, cle?: string, role?: string, groupe?: string, etape?: string }} g
+ *   geste : accepter, choisir (avec role), hors, plus-tard, reprendre (une chose d'office), tout-accepter (avec groupe
+ *   et etape)
+ * @returns {string | null}
+ */
+export function deciderRole(fichier, roles, g) {
+  const d = lireDecisionsRoles(fichier);
+  if (g.geste === 'tout-accepter') {
+    const groupe = vueDeLaRevue(roles, d, { etape: g.etape }).groupes.find((x) => x.titre === g.groupe);
+    if (!groupe) return `Le groupe ${g.groupe ?? ''} n’est pas sur cette page.`;
+    for (const l of groupe.lignes)
+      if (attend(l) && l.chose.source === 'proposé' && l.chose.role) d.decisions[l.chose.cle] = { geste: 'accepté', role: l.chose.role, nom: l.chose.nom };
+    ecrire(fichier, d);
+    return null;
+  }
+  const c = roles.choses.find((x) => x.cle === g.cle);
+  if (!c) return 'Cette chose n’est plus dans la mesure : la page a été mesurée de nouveau.';
+  const avant = d.decisions[c.cle];
+  /** @param {Geste} geste @param {string | null} role */
+  const poser = (geste, role) => {
+    d.decisions[c.cle] = { geste, role, nom: c.nom };
+    ecrire(fichier, d);
+    return null;
+  };
+  switch (g.geste) {
+    case 'accepter': {
+      const role = avant?.geste === 'repris' ? avant.role : c.role;
+      return role ? poser('accepté', role) : `${c.nom} : rien à accepter, aucun rôle n’est proposé.`;
+    }
+    case 'choisir':
+      return rolesAuChoix(c.genre).some((r) => r.role === g.role) ? poser('changé', /** @type {string} */ (g.role)) : `${c.nom} : ${g.role ?? 'aucun rôle'} n’est pas un rôle à choisir pour cette chose.`;
+    case 'hors':
+      return poser('hors système', null);
+    case 'plus-tard':
+      return poser('plus tard', null);
+    case 'reprendre':
+      if (aDecider(c) || avant) return `${c.nom} : déjà dans la file.`;
+      return poser('repris', c.role);
+    default:
+      return `Geste inconnu : ${g.geste ?? 'aucun'}.`;
+  }
+}

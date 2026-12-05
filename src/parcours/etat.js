@@ -18,6 +18,7 @@ import { deNom, liste } from '../lib/format.js';
 import { compterDecisions, decisionKeysOrphelines } from '../reduce/propose.js';
 import { RESOLVER } from '../tokens/resolver.js';
 import { pageName, VALEURS_APRES } from '../verify/reference.js';
+import { DECISIONS_ROLES } from '../roles/revue.js';
 import { detteDe, valeurs as valeursDe } from './dette.js';
 import { fondationsDe } from './fondations.js';
 import { apercu, lireMarque } from './marque.js';
@@ -118,7 +119,9 @@ function pagesValidees(sorties) {
  *   courante: Etape, moment: 'pages' | 'mesure' | 'dette' | 'marque' | 'jetons' | 'fondations' | 'composants' | 'avant-apres' | 'ecran' | 'sans-ecran' | 'remise', dette: Dette | null,
  *   marque: { site: Site, lecture: import('./marque.js').Lecture, choix: import('./marque.js').Choix, apercu: import('./marque.js').Apercu, planche: string | null } | null, ecran: (Ecran & { etape: CleEtape, precedente: boolean }) | null,
  *   fondations: Fondations | null, composants: Composants | null, avantApres: AvantApres | null, remise: import('./remise.js').Remise | null, phrase: string | null, bilan: Bilan | null, chiffres: Chiffres, voisin: string | null, livraison: Livraison | null,
- *   revoir: Revu[], revue: string | null, mesure: Mesure | null, preparation: Ligne[] | null, attente: string[], orphelins: string[], comparaison: boolean, sources: string | null }} Etat  revoir : les écrans faits qui se revoient ; revue : l'adresse de la revue ;
+ *   revoir: Revu[], revue: string | null, mesure: Mesure | null, preparation: Ligne[] | null, attente: string[], orphelins: string[], comparaison: boolean, sources: string | null,
+ *   revueParRole: RevueParRole | null }} Etat  revoir : les écrans faits qui se revoient ; revue : l'adresse de la revue ;
+ *   revueParRole : ce que lit l'écran de la revue par rôle (D113), dès qu'une mesure a ses rôles relevés, à tout moment ;
  *   mesure : où en est la mesure, au moment de la mesure ; preparation : où en est l'écriture des tokens, au moment des jetons (D93) ;
  *   attente : chaque décision qui reste à prendre, par son nom ; orphelins : chaque choix exporté qui ne vise plus rien, avec ce
  *   qu'il était ; comparaison : « Comparer mon site » est passé, la comparaison des pages n'a encore rien écrit (D105) ;
@@ -150,6 +153,11 @@ const TEMPS = /** @type {const} */ ([
   ['Vérifier', ['livraison']],
   ['Remettre', ['suivi']],
 ]);
+
+/**
+ * @typedef {{ roles: string, captures: string, decisions: string, site: Site }} RevueParRole  roles : le fichier
+ *   roles.json de la mesure ; captures : l'adresse de son dossier ; decisions : sorties/decisions-roles.json
+ */
 
 /**
  * Les écrans qui se revoient (D88), dans l'ordre du parcours.
@@ -605,6 +613,15 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null, mainte
     };
   };
   let dette = enDette ? detteDuSite() : null;
+  // La revue par rôle (D113) : la mesure du premier site, si ses rôles sont relevés ; les décisions dans les sorties.
+  /** @type {RevueParRole | null} */
+  let revueParRole = null;
+  if (premierEcran?.html) {
+    const dossier = premierEcran.html.replace(/[\\/][^\\/]+$/, '');
+    const fichier = join(dossier, 'roles.json');
+    const roles = existsSync(fichier) ? lireJson(fichier) : null;
+    if (roles?.releves) revueParRole = { roles: fichier, captures: href(dossier), decisions: join(sorties, DECISIONS_ROLES), site: premierEcran.site };
+  }
   // Des sources qui ne sont pas celles du site mesuré (D107) : jugées sur sa mesure, dites au moment de la dette.
   /** @returns {string | null} */
   const sourcesDites = () => {
@@ -927,6 +944,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null, mainte
     comparaison,
     sources: sourcesAutres,
     dette,
+    revueParRole,
     marque,
     fondations,
     composants,

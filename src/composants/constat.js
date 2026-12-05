@@ -20,13 +20,17 @@ import { appliquerClassement, classementDuType, groupesAClasser } from './classe
 import { ecrituresDe, lienNu, nommer, regrouper, sansGlyphes } from './versions.js';
 
 /**
+ * @typedef {{ chemin: string, largeur: number, hauteur: number }} CaptureDePage  la page entière, en JPEG à 1 px CSS par
+ *   pixel : son chemin dans la mesure, sa taille en px CSS (D113)
+ *
  * @typedef {object} ReleveFichier
  * @property {{ nom: string, version: string }} outil
  * @property {string} date
  * @property {string} site
  * @property {{ width: number, height: number }} fenetre
  * @property {{ nom: string, version: string }[]} frameworks  tables de signatures données
- * @property {{ adresse: string, nom: string, statut: number | null, erreur?: string }[]} pages  pages demandées
+ * @property {{ adresse: string, nom: string, statut: number | null, erreur?: string, capture?: CaptureDePage | null }[]} pages  pages demandées ;
+ *   capture : la page entière, pour la revue par rôle (D113)
  * @property {import('./pieces.js').Ligne[]} lignes  dans l'ordre des pages, puis du relevé
  * @property {import('../roles/roles.js').Element[]} [elements]  les éléments qui portent une chose à décider (D112) ;
  *   absents d'un relevé d'avant

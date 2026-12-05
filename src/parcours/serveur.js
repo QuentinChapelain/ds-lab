@@ -6,7 +6,7 @@
  * `/sorties/…` (les sorties du projet) et `/marques/<id>/…` (le dossier de l'entrée de la marque d'un site).
  * L'écran des pages (D77) : `/vignette/<site>?page=<chemin>` rend la capture d'une page, ou son dessin ; un formulaire
  * envoyé (POST, `/pages/…`) passe à `poster`, puis le navigateur revient sur `/` (303), avec le refus d'une page ajoutée
- * dans l'adresse, pour le dire à côté du champ ; un formulaire envoyé depuis un écran revu (`/?voir=…`, D88) est refusé
+ * dans l'adresse, pour le dire à côté du champ, ou sur l'adresse que `poster` rend (la revue par rôle, D113) ; un formulaire envoyé depuis un écran revu (`/?voir=…`, D88) est refusé
  * (409). `/vie` rend le numéro du processus qui sert : la preuve qu'une inscription répond encore avant de l'arrêter
  * (D108). Rien d'autre ; un chemin qui sort d'une racine est un 404.
  * Le signe de vie (D108) : chaque page HTML servie reçoit, avant `</body>`, un cadre caché sur `/signe`, une page sans
@@ -55,6 +55,7 @@ const TYPES = /** @type {Record<string, string>} */ ({
   '.md': 'text/plain; charset=utf-8',
   '.yml': 'text/plain; charset=utf-8',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 });
@@ -103,11 +104,11 @@ function habiller(html, bande, ici) {
  *   bande?: () => string | null,
  *   vignette?: (site: string, chemin: string) => Promise<{ type: string, corps: Buffer | string }>,
  *   autre?: (chemin: string, q: URLSearchParams, ici: string) => Promise<{ type: string, corps: Buffer | string } | null>,
- *   poster?: (chemin: string, champs: Record<string, string>) => Promise<URLSearchParams | null> }} sources
+ *   poster?: (chemin: string, champs: Record<string, string>) => Promise<URLSearchParams | string | null> }} sources
  *   page : écrit et rend la page à jour, avec les paramètres de l'adresse ; sorties : la racine des sorties ; marques :
  *   dossier de la marque de chaque site ; vignette : la capture d'une page ; autre : une page de plus (le guide de migration, une
- *   page du site en direct, D87), ou null ; poster : un formulaire de l'écran, qui rend
- *   les paramètres de l'adresse du retour
+ *   page du site en direct, D87, la revue par rôle, D113), ou null ; poster : un formulaire de l'écran, qui rend
+ *   les paramètres de l'adresse du retour, ou l'adresse elle-même (une chaîne qui commence par « / »)
  * @param {{ port?: number, libre?: boolean }} [opts]  port 0 : un port libre ; libre : si le port est pris, un port libre (D75)
  * @returns {Promise<{ adresse: string, fermer: () => Promise<void>, derniere: () => number }>}
  */
@@ -128,7 +129,8 @@ export function servir(sources, { port = 4311, libre = false } = {}) {
         // Un écran revu est en lecture seule (D88) : rien de ce qui en vient ne s'enregistre.
         if (/[?&]voir=/.test(req.headers.referer ?? '')) return res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8' }).end('écran revu : rien ne s’enregistre');
         const q = await sources.poster(chemin, await champs(req));
-        res.writeHead(303, { location: q && [...q].length ? `/?${q}` : '/' }).end();
+        // Une adresse rendue telle quelle : la revue par rôle revient sur son étape (D113).
+        res.writeHead(303, { location: typeof q === 'string' ? q : q && [...q].length ? `/?${q}` : '/' }).end();
         return;
       }
       if (chemin === '/vie') {

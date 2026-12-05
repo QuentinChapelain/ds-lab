@@ -26,6 +26,8 @@ import { blend, isOpaque, normalizeColor } from '../lib/color.js';
  *   fond : celui que le texte touche (`#rrggbb`), « image », ou null s'il n'a pas pu être lu
  * @property {{ couleur: string, sous: string }} [fond]  son fond opaque, et celui de dessous
  * @property {{ cotes: number, couleur: string }} [bordure]  côtés visibles, et la couleur du premier
+ * @property {{ x: number, y: number, l: number, h: number }} [boite]  sa place dans la page entière, en px CSS, arrondie : la
+ *   revue par rôle la repère sur la capture de la page (D113)
  */
 
 /**
@@ -65,6 +67,7 @@ function lierDansLaPage({ pieces, blocs }) {
     const cle = lm ? (lm.getAttribute('role') ?? lm.tagName.toLowerCase()) : '';
     const h = el.closest('h1,h2,h3,h4,h5,h6,[role=heading]');
     const rang = cibles.indexOf(el);
+    const b = el.getBoundingClientRect();
     return {
       chemin: chemin(el),
       extrait: [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => (n.textContent ?? '').trim()).join(' ').replace(/\s+/g, ' ').slice(0, 50),
@@ -74,6 +77,7 @@ function lierDansLaPage({ pieces, blocs }) {
       racine: rang >= 0 && racines.has(rang) ? rang : null,
       bloc: plusInterieur(el, blocs),
       media: /^(IMG|PICTURE|VIDEO|CANVAS|SVG)$/i.test(el.tagName) || !!el.closest('svg'),
+      boite: { x: Math.round(b.left + window.scrollX), y: Math.round(b.top + window.scrollY), l: Math.round(b.width), h: Math.round(b.height) },
     };
   });
 }
@@ -112,7 +116,7 @@ export async function releverElements(page, cibles) {
     const propre = normalizeColor(r.bg);
     const fondPropre = propre && isOpaque(propre.hex) && !r.bgImage ? propre.hex : null;
     /** @type {ElementBrut} */
-    const e = { chemin: l.chemin, extrait: l.extrait, balise: r.tag ?? '', endroit: l.endroit, titre: l.titre, piece: l.piece, racine: l.racine, bloc: l.bloc };
+    const e = { chemin: l.chemin, extrait: l.extrait, balise: r.tag ?? '', endroit: l.endroit, titre: l.titre, piece: l.piece, racine: l.racine, bloc: l.bloc, boite: l.boite };
     if (r.text && p.color) {
       const t = r.touche;
       /** @type {string | null} */

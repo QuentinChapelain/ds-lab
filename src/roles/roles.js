@@ -17,6 +17,9 @@
  *   - « Change l'aspect », pour ce qui est attribué d'office, seulement ce qui se voit : une couleur au-delà de ΔE 5 de la
  *     valeur du rôle dans la marque, ou un style à deux pas de taille ou plus ; un pas seul, ou la graisse seule, rien.
  *     Sans marque saisie : « non mesuré », dit tel quel.
+ *   - Pour la revue par rôle (D113) : chaque chose a sa clé (stable d'une mesure à l'autre : l'emploi et ses paramètres),
+ *     son nom en mots d'usage, son groupe (ce qui se tranche ensemble), son ordre dans la page (celui du DOM) et ses
+ *     boîtes ; chaque page, sa capture entière.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,7 +32,7 @@ import { flattenTokens, loadRoles, resolveRoles, resoudreAlias } from '../tokens
 /** @typedef {'composant' | 'règle' | 'proposé' | 'à toi'} Source */
 /**
  * @typedef {{ fond?: string, texte?: string, bordure?: string, style?: string, source: 'composant' | 'proposé', raison: string }} Partie
- * @typedef {{ types: string[], fiche?: string, lecture: 'bouton' | 'carte' | 'champ' | 'lien' | 'simple', parties: Record<string, Partie> }} ComposantDeTable
+ * @typedef {{ nom: string, types: string[], fiche?: string, lecture: 'bouton' | 'carte' | 'champ' | 'lien' | 'simple', parties: Record<string, Partie> }} ComposantDeTable
  * @typedef {{ composants: Record<string, ComposantDeTable> }} Table
  * @typedef {{ seuils: Record<string, { valeur: number, statut: string, raison: string }>, regles: { id: string, regle: string, roles: string[] }[] }} Regles
  * @typedef {Omit<import('../browser/elements.js').ElementBrut, 'piece' | 'racine' | 'bloc'> & { page: number, piece: string | null, racine: string | null, bloc: string | null }} Element
@@ -53,13 +56,22 @@ import { flattenTokens, loadRoles, resolveRoles, resoudreAlias } from '../tokens
  * @property {string} exemple
  * @property {boolean} gabarit           tous ses éléments sont du gabarit : comptée une fois, hors des pages
  * @property {Aspect | null} aspect     d'office seulement ; null pour une chose proposée ou à toi
+ * @property {string} cle               l'emploi et ses paramètres : la même chose d'une mesure à l'autre (D113)
+ * @property {string} nom               en mots d'usage : l'endroit ou le composant, son texte, ce qu'on décide
+ * @property {string} groupe            ce qui se tranche ensemble : un composant, un texte et son style, les aplats
+ * @property {number} ordre             le rang de son premier élément dans le relevé : l'ordre du DOM de sa page
+ * @property {number[]} rangs           les pages où elle paraît, par leur rang
+ * @property {Boite[]} boites           où elle est, page par page, au plus BOITES
+ *
+ * @typedef {{ page: number, x: number, y: number, l: number, h: number }} Boite  page : son rang dans la mesure
  *
  * @typedef {{ mesure: true, change: boolean, ecart: string } | { mesure: false, raison: string }} Aspect
  * @typedef {{ couleurs: Map<string, string>, tailles: Map<string, number>, pas: number[] }} Marque  les valeurs des rôles
  *   d'une marque : couleur de chaque rôle, taille de chaque style de texte, et ses pas de taille, croissants
  * @typedef {{ choses: number, composant: number, regle: number, propose: number, aToi: number }} Compte
  *
- * @typedef {Compte & { rang: number, nom: string, adresse: string, nonLus: number }} PageDeRoles  rang : dans les pages de la mesure
+ * @typedef {Compte & { rang: number, nom: string, adresse: string, nonLus: number, capture: import('../composants/constat.js').CaptureDePage | null }} PageDeRoles
+ *   rang : dans les pages de la mesure ; capture : la page entière (D113), null pour une mesure d'avant
  * @typedef {{ releves: boolean, gabarit: Compte, pages: PageDeRoles[], choses: Chose[] }} Roles
  */
 
@@ -69,6 +81,14 @@ const lireTable = () => JSON.parse(readFileSync(join(COMMUN, 'roles-des-composan
 const lireRegles = () => JSON.parse(readFileSync(join(COMMUN, 'roles-hors-composant.json'), 'utf8'));
 
 const BLANC = '#ffffff';
+/** Les boîtes gardées par chose : de quoi la repérer, sans alourdir roles.json. */
+const BOITES = 40;
+/** Le groupe des aplats et des textes posés dessus. */
+const GROUPE_DES_APLATS = 'Aplats et leurs textes';
+/** Le nom d'un endroit, en mots d'usage. */
+const ENDROITS = /** @type {Record<string, string>} */ ({ 'en-tête': 'En-tête', navigation: 'Menu', contenu: 'Contenu', 'à côté': 'Colonne à côté', pied: 'Pied de page', page: 'Page' });
+/** Ce qu'on décide d'une chose, en mots d'usage. */
+const GENRES = /** @type {Record<string, string>} */ ({ fond: 'fond', aplat: 'fond', bordure: 'contour', paire: 'texte sur fond', style: 'style du texte' });
 const APPOINT = new Set(['small', 'time', 'figcaption', 'caption']);
 
 /** @param {string} a @param {string} b */
@@ -135,22 +155,40 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
   const choses = new Map();
   /** @type {Map<number, number>} */
   const nonLus = new Map();
+  /** @type {Map<Element, number>} */
+  const ordreDe = new Map(releve.elements.map((e, k) => [e, k]));
+  // Les aplats et leur boîte : un texte dans la boîte d'un aplat de sa couleur se tranche avec lui (D113).
+  const aplatsVus = releve.elements.filter((e) => e.fond && e.boite && dE(e.fond.couleur, e.fond.sous) >= 5);
+  /** @param {Element} e @param {string} fond */
+  const surUnAplat = (e, fond) =>
+    !!e.boite &&
+    aplatsVus.some((a) => {
+      const b = /** @type {NonNullable<Element['boite']>} */ (a.boite);
+      const x = /** @type {NonNullable<Element['boite']>} */ (e.boite);
+      return a !== e && a.page === e.page && dE(/** @type {NonNullable<Element['fond']>} */ (a.fond).couleur, fond) < 5 && x.x >= b.x && x.y >= b.y && x.x + x.l <= b.x + b.l && x.y + x.h <= b.y + b.h;
+    });
+  /** Les clés des textes posés sur un aplat. @type {Set<string>} */
+  const surAplat = new Set();
   /**
    * @param {Element} e @param {unknown[]} cle
-   * @param {Omit<Chose, 'page' | 'premiere' | 'pages' | 'fois' | 'exemple' | 'gabarit' | 'aspect'>} c
+   * @param {Omit<Chose, 'page' | 'premiere' | 'pages' | 'fois' | 'exemple' | 'gabarit' | 'aspect' | 'cle' | 'nom' | 'groupe' | 'ordre' | 'rangs' | 'boites'>} c
    */
   const poser = (e, cle, c) => {
     const k = JSON.stringify(cle);
+    if (c.genre === 'paire' && !c.composant && hex(String(c.parametres.fond)) && surUnAplat(e, String(c.parametres.fond))) surAplat.add(k);
     const nom = releve.pages[e.page]?.nom ?? '';
+    const boite = e.boite ? [{ page: e.page, ...e.boite }] : [];
     const deja = choses.get(k);
     if (deja) {
       deja.fois++;
       deja.gabarit &&= estGabarit.get(e) === true;
       if (!deja.pages.includes(nom)) deja.pages.push(nom);
+      if (!deja.rangs.includes(e.page)) deja.rangs.push(e.page);
+      if (deja.boites.length < BOITES) deja.boites.push(...boite);
       if (!deja.exemple && e.extrait) deja.exemple = e.extrait;
       return;
     }
-    choses.set(k, { ...c, page: nom, premiere: e.page, pages: [nom], fois: 1, exemple: e.extrait, gabarit: estGabarit.get(e) === true, aspect: null });
+    choses.set(k, { ...c, page: nom, premiere: e.page, pages: [nom], fois: 1, exemple: e.extrait, gabarit: estGabarit.get(e) === true, aspect: null, cle: k, nom: '', groupe: '', ordre: ordreDe.get(e) ?? 0, rangs: [e.page], boites: boite });
   };
   /** @param {Partie | undefined} p @param {'fond' | 'texte' | 'bordure' | 'style'} champ */
   const deLaTable = (p, champ) =>
@@ -273,9 +311,31 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
   }
 
   const toutes = [...choses.values()];
-  for (const c of toutes) if (c.source === 'composant' || c.source === 'règle') c.aspect = aspectDe(c, marque);
-  const pages = vues.map((v) => ({ rang: v.i, nom: v.nom, adresse: v.adresse, ...compte(toutes.filter((c) => c.premiere === v.i && !c.gabarit)), nonLus: nonLus.get(v.i) ?? 0 }));
+  for (const c of toutes) {
+    if (c.source === 'composant' || c.source === 'règle') c.aspect = aspectDe(c, marque);
+    Object.assign(c, dite(c, c.composant ? table.composants[c.composant]?.nom ?? c.composant : null));
+    // Un texte posé sur un aplat se tranche avec les aplats : un fond avec son texte (D113).
+    if (surAplat.has(c.cle)) c.groupe = GROUPE_DES_APLATS;
+  }
+  const pages = vues.map((v) => ({ rang: v.i, nom: v.nom, adresse: v.adresse, ...compte(toutes.filter((c) => c.premiere === v.i && !c.gabarit)), nonLus: nonLus.get(v.i) ?? 0, capture: v.capture ?? null }));
   return { releves: true, gabarit: compte(toutes.filter((c) => c.gabarit)), pages, choses: toutes };
+}
+
+/**
+ * Le nom d'une chose en mots d'usage, et son groupe (D113) : « Bouton « Commander », fond », « Pied de page, fond ». Sans
+ * texte à elle, l'endroit ou le composant et ce qu'on décide ; la page de la revue la repère.
+ * @param {Chose} c @param {string | null} composant  le nom du composant en mots d'usage
+ * @returns {{ nom: string, groupe: string }}
+ */
+function dite(c, composant) {
+  const e = c.exemple.trim();
+  const x = e.length > 30 ? `${e.slice(0, 29)}…` : e;
+  const texte = x ? ` « ${x} »` : '';
+  const endroit = ENDROITS[c.endroit] ?? c.endroit;
+  if (composant) return { nom: `${composant}${texte}, ${GENRES[c.genre]}`, groupe: composant };
+  if (c.genre === 'aplat') return { nom: `${endroit}, ${GENRES.aplat}`, groupe: GROUPE_DES_APLATS };
+  if (c.genre === 'bordure') return { nom: `${endroit}, ${c.emploi}`, groupe: 'Bordures' };
+  return { nom: `${endroit}, ${c.emploi}${texte}, ${GENRES[c.genre]}`, groupe: `${endroit}, ${c.emploi}` };
 }
 
 /** Le compte de choses, par source. @param {Chose[]} l @returns {Compte} */

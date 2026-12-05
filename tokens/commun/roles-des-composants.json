@@ -1,7 +1,8 @@
 {
-  "$description": "Les rôles qu'une pièce reçoit de son composant. Chaque composant nomme les types du constat qu'il couvre et sa lecture (bouton, carte, champ, lien, simple), qui dit comment l'outil choisit la partie : la variante d'un bouton par sa forme, la partie d'une carte par son texte, un lien par sa teinte ou son menu. Une partie donne ses rôles (fond, texte, bordure, style) et sa source : « composant », attribué d'office ; « proposé », un rôle probable à confirmer. Une partie absente de la table va à l'humain. D'office seulement quand la fiche du composant existe et que la forme ne laisse aucun doute.",
+  "$description": "Les rôles qu'une pièce reçoit de son composant. Chaque composant porte son nom en mots d'usage, pour la revue par rôle (`nom`), nomme les types du constat qu'il couvre et sa lecture (bouton, carte, champ, lien, simple), qui dit comment l'outil choisit la partie : la variante d'un bouton par sa forme, la partie d'une carte par son texte, un lien par sa teinte ou son menu. Une partie donne ses rôles (fond, texte, bordure, style) et sa source : « composant », attribué d'office ; « proposé », un rôle probable à confirmer. Une partie absente de la table va à l'humain. D'office seulement quand la fiche du composant existe et que la forme ne laisse aucun doute.",
   "composants": {
     "Button": {
+      "nom": "Bouton",
       "types": ["bouton avec texte", "bouton avec texte et icône", "bouton à menu"],
       "fiche": "docs/composants/button.md",
       "lecture": "bouton",
@@ -13,6 +14,7 @@
       }
     },
     "IconButton": {
+      "nom": "Bouton à icône",
       "types": ["bouton à icône seule"],
       "fiche": "docs/composants/icon-button.md",
       "lecture": "bouton",
@@ -23,6 +25,7 @@
       }
     },
     "CardLink": {
+      "nom": "Carte cliquable",
       "types": ["carte cliquable"],
       "fiche": "docs/composants/card.md",
       "lecture": "carte",
@@ -35,6 +38,7 @@
       }
     },
     "TextField": {
+      "nom": "Champ de texte",
       "types": ["champ de texte"],
       "fiche": "docs/composants/text-input.md",
       "lecture": "champ",
@@ -44,6 +48,7 @@
       }
     },
     "Select": {
+      "nom": "Liste déroulante",
       "types": ["liste déroulante"],
       "lecture": "champ",
       "parties": {
@@ -52,6 +57,7 @@
       }
     },
     "Link": {
+      "nom": "Lien",
       "types": ["lien", "lien avec icône"],
       "lecture": "lien",
       "parties": {
@@ -61,6 +67,7 @@
       }
     },
     "NavLink": {
+      "nom": "Lien de navigation",
       "types": ["lien de navigation"],
       "lecture": "lien",
       "parties": {
@@ -70,6 +77,7 @@
       }
     },
     "IconLink": {
+      "nom": "Lien à icône",
       "types": ["lien à icône seule"],
       "lecture": "lien",
       "parties": {
@@ -79,6 +87,7 @@
       }
     },
     "Dialog": {
+      "nom": "Fenêtre",
       "types": ["fenêtre"],
       "lecture": "simple",
       "parties": {
@@ -87,6 +96,7 @@
       }
     },
     "Checkbox": {
+      "nom": "Case à cocher",
       "types": ["case à cocher"],
       "lecture": "simple",
       "parties": {
@@ -95,6 +105,7 @@
       }
     },
     "Switch": {
+      "nom": "Interrupteur",
       "types": ["interrupteur"],
       "lecture": "simple",
       "parties": {
@@ -103,6 +114,7 @@
       }
     },
     "Tab": {
+      "nom": "Onglet",
       "types": ["onglet"],
       "lecture": "simple",
       "parties": {
