@@ -17,7 +17,7 @@ import { scores } from './scores.js';
 import { TEXTES } from '../report/textes.js';
 import { defauts, differences, mention, aFaireDuType, guidageGlobal, graphiques } from './guidage.js';
 import { appliquerClassement, classementDuType, groupesAClasser } from './classement.js';
-import { ecrituresDe, lienNu, nommer, regrouper } from './versions.js';
+import { ecrituresDe, lienNu, nommer, regrouper, sansGlyphes } from './versions.js';
 
 /**
  * @typedef {object} ReleveFichier
@@ -152,7 +152,7 @@ function versionsDe(occ, releve, captures, images) {
       nu: lienNu(g.occ[0]),
     };
   });
-  const noms = nommer(groupes.map((g) => ({ fond: g.fond, texte: g.texte, mesures: g.apparences[0].mesures, nu: g.nu, exemple: g.noms.find((n) => n.nom)?.nom ?? '' })));
+  const noms = nommer(groupes.map((g) => ({ fond: g.fond, texte: g.texte, mesures: g.apparences[0].mesures, nu: g.nu, exemple: g.noms.map((n) => sansGlyphes(n.nom)).find(Boolean) ?? '' })));
   const vs = groupes
     .map(({ nu, ...g }, i) => ({ ...g, ...noms[i] }))
     .sort((a, b) => b.fois - a.fois || a.libelle.localeCompare(b.libelle, 'fr') || (a.nom < b.nom ? -1 : 1));

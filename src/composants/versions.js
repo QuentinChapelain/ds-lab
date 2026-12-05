@@ -10,7 +10,9 @@
  *     pièces les plus nombreuses, jamais la représentante d'un groupe calculé sur tout le relevé. Une couleur nouvelle
  *     ailleurs ne la change pas.
  *   - Le nom dit, en mots simples, ce qui distingue la version des autres versions du même type, puis un exemple de
- *     texte entre guillemets ; une version seule de son type n'a que son exemple.
+ *     texte entre guillemets ; une version seule de son type n'a que son exemple. La couleur, la hauteur et l'arrondi
+ *     passent d'abord ; une marge intérieure n'est citée que si rien d'autre ne sépare, même au prix d'un nom plus long.
+ *   - L'exemple ne porte pas les glyphes d'une police d'icônes (caractères à usage privé de l'Unicode).
  */
 import { createHash } from 'node:crypto';
 import { deltaE, isOpaque, toLab } from '../lib/color.js';
@@ -20,6 +22,12 @@ import { fr, liste } from '../lib/format.js';
 const SEUIL = 5;
 /** Un exemple de texte plus long est coupé : le nom d'une carte cliquable est souvent tout son texte. */
 const EXEMPLE_LONG = 40;
+
+/** Les caractères à usage privé de l'Unicode : les glyphes d'une police d'icônes. */
+const GLYPHES = /[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu;
+
+/** Un nom sans les glyphes d'une police d'icônes, ses espaces resserrés. @param {string} nom */
+export const sansGlyphes = (nom) => nom.replace(GLYPHES, ' ').replace(/\s+/g, ' ').trim();
 
 /**
  * @typedef {import('./pieces.js').Occurrence} Occurrence
@@ -171,12 +179,15 @@ function nomsDeCouleurs(couleurs) {
   return out;
 }
 
+/** La place des marges intérieures parmi les traits : la dernière. */
+const MARGES = 7;
+
 /** @param {number} n */
 const px = (n) => fr(n, { decimales: 1 });
 
 /**
- * Les traits d'une version, dans l'ordre où le nom les dit : fond, texte, hauteur, bordure, arrondi, marges, taille et
- * graisse du texte. Un trait qu'on ne sait pas dire (une couleur d'un relevé d'avant, la hauteur d'un lien nu) est null.
+ * Les traits d'une version, dans l'ordre où le nom les dit : fond, texte, hauteur, arrondi, bordure, taille et graisse
+ * du texte, puis les marges intérieures, en dernier (`MARGES`). Un trait qu'on ne sait pas dire (une couleur d'un relevé d'avant, la hauteur d'un lien nu) est null.
  * @param {{ fond: string, texte: string, mesures: import('../browser/composants.js').Mesures, nu: boolean }} v
  * @param {{ fonds: Map<string, string>, textes: Map<string, string> }} noms
  * @returns {(Part | null)[]}
@@ -205,18 +216,18 @@ function traits(v, noms) {
     couleur(v.fond, noms.fonds, 'fond'),
     couleur(v.texte, noms.textes, 'texte'),
     v.nu ? null : { texte: `${px(m.hauteur)} px de haut` },
-    { texte: cotes(m.bordures, 'sans bordure', 'bordure de', 'bordures de') },
     { texte: cotes(m.rayons, 'coins droits', 'arrondi de', 'arrondis de') },
-    { texte: marges },
+    { texte: cotes(m.bordures, 'sans bordure', 'bordure de', 'bordures de') },
     { texte: `texte de ${px(m.taille)} px` },
     { texte: m.graisse === 400 ? 'texte normal' : m.graisse === 700 ? 'texte gras' : `graisse ${m.graisse}` },
+    { texte: marges },
   ];
 }
 
 /**
  * Le nom de chaque version d'un type : les traits qui la distinguent des autres, choisis un à un (celui qui la sépare
- * du plus grand nombre d'autres versions d'abord, à égalité l'ordre des traits) jusqu'à la séparer de toutes, dits dans
- * l'ordre des traits ; puis son exemple. Une version seule n'a que son exemple.
+ * du plus grand nombre d'autres versions d'abord, à égalité l'ordre des traits ; les marges seulement si aucun autre
+ * trait ne sépare plus rien) jusqu'à la séparer de toutes, dits dans l'ordre des traits ; puis son exemple. Une version seule n'a que son exemple.
  * @param {{ fond: string, texte: string, mesures: import('../browser/composants.js').Mesures, nu: boolean, exemple: string }[]} versions
  * @returns {{ vu: Vu, libelle: string }[]}
  */
@@ -229,11 +240,14 @@ export function nommer(versions) {
     const choisis = [];
     while (reste.length) {
       let [meilleur, separees] = [-1, /** @type {number[]} */ ([])];
-      tous[i].forEach((t, k) => {
-        if (!t || choisis.includes(k)) return;
-        const s = reste.filter((j) => tous[j][k]?.texte !== t.texte);
-        if (s.length > separees.length) [meilleur, separees] = [k, s];
-      });
+      for (const marges of [false, true]) {
+        tous[i].forEach((t, k) => {
+          if (!t || choisis.includes(k) || (k === MARGES) !== marges) return;
+          const s = reste.filter((j) => tous[j][k]?.texte !== t.texte);
+          if (s.length > separees.length) [meilleur, separees] = [k, s];
+        });
+        if (meilleur >= 0) break;
+      }
       if (meilleur < 0) break;
       choisis.push(meilleur);
       reste = reste.filter((j) => !separees.includes(j));

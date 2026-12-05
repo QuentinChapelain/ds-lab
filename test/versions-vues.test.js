@@ -21,7 +21,10 @@
  *       identiques ;
  *   VV8 une pastille de la couleur à côté de son nom, à l'écran de la dette ;
  *   VV9 une partie mesurée avant ce pas le dit : « Couleurs pas encore relevées », « demande au chat de refaire la
- *       mesure » ; une partie mesurée depuis ne le dit pas.
+ *       mesure » ; une partie mesurée depuis ne le dit pas ;
+ *   VV10 le nom préfère la couleur, la hauteur, l'arrondi : à pouvoir de séparation égal, fond, texte, hauteur, arrondi,
+ *       bordure, taille, graisse ; une marge n'est citée que si rien d'autre ne sépare, même au prix de deux traits ;
+ *   VV11 l'exemple d'un nom ne porte pas les glyphes d'une police d'icônes ; un nom fait d'un glyphe seul cède la place.
  * Le fichier de classement (une correction de l'humain écrite avant ce pas) : CL26, test/classement.test.js.
  */
 import { test, before, after } from 'node:test';
@@ -226,4 +229,35 @@ test('VV9 une partie mesurée avant ce pas dit que les couleurs ne sont pas rele
   assert.ok(vieille.includes('demande au chat de refaire la mesure'));
   assert.ok(vieille.indexOf('Couleurs pas encore relevées') > vieille.indexOf('Les composants'), 'en tête des composants');
   assert.doesNotMatch(ecranDette(true), /Couleurs pas encore relevées/);
+});
+
+test('VV10 le nom préfère la couleur, la hauteur, l’arrondi ; une marge n’est citée que si rien d’autre ne sépare', () => {
+  /** Les noms de cartes cliquables, par leur texte. @param {Record<string, object>} vs */
+  const noms = (vs) =>
+    Object.fromEntries(
+      construireConstat(releve(Object.entries(vs).map(([nom, x]) => ({ nom, structure: { ...NU, carte: true }, mesures: M(40, x) }))))
+        .types[0].versions.map((/** @type {any} */ v) => [v.vu.exemple, v.libelle]),
+    );
+  // Une marge et une hauteur séparent : la hauteur.
+  assert.deepEqual(noms({ A: { marges: [8, 8, 8, 8] }, B: { hauteur: 48, marges: [12, 12, 12, 12] } }), { A: '40 px de haut, « A »', B: '48 px de haut, « B »' });
+  // Une marge et une taille de texte, une marge et une graisse : la taille, la graisse.
+  assert.deepEqual(noms({ A: { marges: [8, 8, 8, 8] }, B: { taille: 16, marges: [12, 12, 12, 12] } }), { A: 'texte de 14 px, « A »', B: 'texte de 16 px, « B »' });
+  assert.deepEqual(noms({ A: { marges: [8, 8, 8, 8] }, B: { graisse: 700, marges: [12, 12, 12, 12] } }), { A: 'texte normal, « A »', B: 'texte gras, « B »' });
+  // Un arrondi et une bordure : l'arrondi.
+  assert.deepEqual(noms({ A: {}, B: { rayons: [8, 8, 8, 8], bordures: [1, 1, 1, 1] } }), { A: 'coins droits, « A »', B: 'arrondi de 8 px, « B »' });
+  // Une marge sépare A des deux autres d'un coup ; une hauteur et une taille, chacune d'une seule : les deux, pas la marge.
+  assert.equal(
+    noms({ A: { marges: [8, 8, 8, 8] }, B: { hauteur: 48 }, C: { taille: 16 } }).A,
+    '40 px de haut, texte de 14 px, « A »',
+  );
+  // Rien d'autre ne sépare : la marge.
+  assert.deepEqual(noms({ A: {}, B: { marges: [12, 12, 12, 12] } }), { A: 'sans marge intérieure, « A »', B: 'marge intérieure de 12 px, « B »' });
+});
+
+test('VV11 l’exemple d’un nom ne porte pas les glyphes d’une police d’icônes', () => {
+  const libelles = (/** @type {string[]} */ ns) =>
+    construireConstat(releve(ns.map((nom, i) => ({ nom, mesures: M(20, { texte: i ? '#888888' : '#1a56c4' }) })))).types[0].versions.map((/** @type {any} */ v) => v.libelle).sort();
+  assert.deepEqual(libelles(['\u{F1180} Étudiant  Inscrivez-vous', '']), ['texte bleu, « Étudiant Inscrivez-vous »', 'texte gris, sans texte']);
+  // Un nom fait d'un glyphe seul cède la place au nom suivant de la version.
+  assert.equal(construireConstat(releve([{ nom: '' }, { nom: '' }, { nom: 'Voir' }])).types[0].versions[0].libelle, '« Voir »');
 });
