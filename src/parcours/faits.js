@@ -8,6 +8,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { compteDuControle, orphelinsDits, resteDit } from './etat.js';
+import { phraseDesRoles } from '../roles/roles.js';
 
 /** @typedef {import('./etat.js').Etat} Etat @typedef {import('./projet.js').Projet} Projet */
 
@@ -111,6 +112,8 @@ export function faitsDuMoment(e, { sorties, vieuxCode = null }) {
               : null,
           ],
           // Une partie mesurée avant D111 : ses versions ne voient ni le fond ni le texte ; l'écran le dit.
+          // Les rôles d'office (D112) : d'office, proposés, à toi, page par page ; le chat les a, l'écran pas encore.
+          ['Rôles', e.dette ? phraseDesRoles(e.dette.roles) : null],
           ['Couleurs', e.dette && !e.dette.composants.couleursRelevees ? 'pas relevées : partie mesurée avant que les versions se comptent à ce qu’on voit ; l’écran demande de refaire la mesure ; à la demande de l’humain, mesurer de nouveau ses pages' : null],
           ['Ensuite', boite('ce chiffre, la dette est à droite', 'Définir ma marque', '--passer dette')],
         );

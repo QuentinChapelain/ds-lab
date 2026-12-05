@@ -110,7 +110,8 @@ function pagesValidees(sorties) {
  *   l'écart (D105) ; les changements du dernier contrôle ; les types de composants relevés, ceux qui ont des versions
  * @typedef {{ versions: number | null, valeurs: number | null, decisions: number | null, enAttente: number | null, reportes: number }} Chiffres  ce que citent les faits du moment
  * @typedef {import('./dette.js').Dette & { site: Site, pages: string[], valeursHref: string | null, composantsHref: string, captures: string,
- *   autres: { id: string, nom: string, href: string }[], rechargee: boolean, tailles: Record<string, [number, number]> }} Dette  la dette du premier site mesuré, au moment de la dette ;
+ *   autres: { id: string, nom: string, href: string }[], rechargee: boolean, tailles: Record<string, [number, number]>, roles: import('../roles/roles.js').Roles | null }} Dette  la dette du premier site mesuré, au moment de la dette ;
+ *   roles : les rôles d'office de la mesure (roles.json, D112), null pour une mesure d'avant ;
  *   rechargee : l'écran se recharge seul, des groupes n'étant pas encore classés, la mesure finie depuis moins
  *   d'ATTENTE_DU_CLASSEMENT (D110) ; tailles : la taille affichée de chaque image, en px CSS, par son chemin
  * @typedef {{ produit: string, sites: Site[], sousTitre: string | null, unSite: boolean, etapes: Etape[], temps: { nom: string, etat: EtatEtape, etapes: CleEtape[] }[],
@@ -353,7 +354,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null, mainte
     // L'audit d'abord, page par page, puis le relevé des composants : l'ordre des lignes de « Où j'en suis » (D93).
     // Les pages figées d'abord, quand la copie manque ou n'a pas toutes les pages du site ; puis tout lit la copie (D109).
     commande: aMesurer
-      ? `${copieComplete(aMesurer) ? '' : `npm run figer -- ${adresses(aMesurer)} --copie ${c(copieDe(aMesurer))} && `}npm run audit -- ${adresses(aMesurer)}${projet.sources ? ` --sources ${c(projet.sources)}` : ''} --copie ${c(copieDe(aMesurer))} --out ${c(join(sorties, 'audit', aMesurer.id))} --avancement ${c(join(sorties, AVANCEMENT))} && npm run composants -- ${adresses(aMesurer)} --copie ${c(copieDe(aMesurer))} --out ${c(join(sorties, 'composants', aMesurer.id))} --nom ${q(projet.produit)}${projet.signatures ? ` --signatures ${c(projet.signatures)}` : ''}${existsSync(decisionsComposants) ? ` --decisions ${c(decisionsComposants)}` : ''}${existsSync(classement) ? ` --classement ${c(classement)}` : ''} --avancement ${c(join(sorties, AVANCEMENT))}`
+      ? `${copieComplete(aMesurer) ? '' : `npm run figer -- ${adresses(aMesurer)} --copie ${c(copieDe(aMesurer))} && `}npm run audit -- ${adresses(aMesurer)}${projet.sources ? ` --sources ${c(projet.sources)}` : ''} --copie ${c(copieDe(aMesurer))} --out ${c(join(sorties, 'audit', aMesurer.id))} --avancement ${c(join(sorties, AVANCEMENT))} && npm run composants -- ${adresses(aMesurer)} --copie ${c(copieDe(aMesurer))} --out ${c(join(sorties, 'composants', aMesurer.id))} --nom ${q(projet.produit)}${projet.signatures ? ` --signatures ${c(projet.signatures)}` : ''}${existsSync(decisionsComposants) ? ` --decisions ${c(decisionsComposants)}` : ''}${existsSync(classement) ? ` --classement ${c(classement)}` : ''}${aMesurer.dossierMarque && existsSync(join(aMesurer.dossierMarque, RESOLVER)) ? ` --marque ${c(aMesurer.dossierMarque)}` : ''} --avancement ${c(join(sorties, AVANCEMENT))}`
       : null,
     fait: unSite ? (constats[0].constat ? chiffres(constats[0].constat) : null) : `${nombre(aConstat.length, 'site mesuré', 'sites mesurés')} sur ${sites.length}`,
     lignes: constats.map((x) =>
@@ -589,12 +590,14 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null, mainte
     for (const v of d.composants.types.flatMap((t) => t.versions))
       for (const c of [...v.images.map((x) => x.capture), ...(v.capture ? [v.capture] : [])])
         if (!tailles[c] && existsSync(join(dossier, c))) tailles[c] = /** @type {[number, number]} */ (taillePng(join(dossier, c)).map((x) => Math.round(x / densite)));
+    const fichierRoles = join(dossier, 'roles.json');
     return {
       site: s,
       pages: s.pages.map((p) => s.noms[p] ?? p),
       ...d,
       rechargee,
       tailles,
+      roles: existsSync(fichierRoles) ? lireJson(fichierRoles) : null,
       valeursHref: rapport && existsSync(rapport) ? href(rapport) : null,
       composantsHref: href(/** @type {string} */ (premierEcran.html)),
       captures: href(dossier),

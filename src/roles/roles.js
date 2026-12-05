@@ -12,13 +12,19 @@
  *   - Une pièce prend la partie de son composant par la lecture que la table lui donne : la variante d'un bouton par sa
  *     forme (plein, contour, nu), la partie d'une carte par son texte, un lien par sa teinte ou son menu.
  *   - Une chose est comptée sur la première page où elle paraît, dans l'ordre de la mesure.
+ *   - Le gabarit : un élément présent une fois sur chaque page, au même chemin avec le même texte (au moins deux pages) ;
+ *     une chose dont tous les éléments en sont est comptée une fois, à part, hors des pages.
+ *   - « Change l'aspect », pour ce qui est attribué d'office, seulement ce qui se voit : une couleur au-delà de ΔE 5 de la
+ *     valeur du rôle dans la marque, ou un style à deux pas de taille ou plus ; un pas seul, ou la graisse seule, rien.
+ *     Sans marque saisie : « non mesuré », dit tel quel.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { contrastRatio, deltaE, toLab } from '../lib/color.js';
-import { comptee, occurrence } from '../composants/pieces.js';
+import { comptee, gabarit, occurrence } from '../composants/pieces.js';
 import { appliquerClassement } from '../composants/classement.js';
 import { COMMUN } from '../tokens/resolver.js';
+import { flattenTokens, loadRoles, resolveRoles, resoudreAlias } from '../tokens/roles.js';
 
 /** @typedef {'composant' | 'règle' | 'proposé' | 'à toi'} Source */
 /**
@@ -40,13 +46,21 @@ import { COMMUN } from '../tokens/resolver.js';
  * @property {string | null} role
  * @property {string | null} regle
  * @property {string} raison
- * @property {string} page              la première page où elle paraît
+ * @property {string} page              la première page où elle paraît, par son nom
+ * @property {number} premiere          son rang dans les pages de la mesure : deux pages peuvent avoir le même nom
  * @property {string[]} pages
  * @property {number} fois
  * @property {string} exemple
+ * @property {boolean} gabarit           tous ses éléments sont du gabarit : comptée une fois, hors des pages
+ * @property {Aspect | null} aspect     d'office seulement ; null pour une chose proposée ou à toi
  *
- * @typedef {{ nom: string, adresse: string, choses: number, composant: number, regle: number, propose: number, aToi: number, nonLus: number }} PageDeRoles
- * @typedef {{ releves: boolean, pages: PageDeRoles[], choses: Chose[] }} Roles
+ * @typedef {{ mesure: true, change: boolean, ecart: string } | { mesure: false, raison: string }} Aspect
+ * @typedef {{ couleurs: Map<string, string>, tailles: Map<string, number>, pas: number[] }} Marque  les valeurs des rôles
+ *   d'une marque : couleur de chaque rôle, taille de chaque style de texte, et ses pas de taille, croissants
+ * @typedef {{ choses: number, composant: number, regle: number, propose: number, aToi: number }} Compte
+ *
+ * @typedef {Compte & { rang: number, nom: string, adresse: string, nonLus: number }} PageDeRoles  rang : dans les pages de la mesure
+ * @typedef {{ releves: boolean, gabarit: Compte, pages: PageDeRoles[], choses: Chose[] }} Roles
  */
 
 /** La table des composants, donnée de la couche commune. @returns {Table} */
@@ -69,11 +83,12 @@ const hex = (h) => typeof h === 'string' && /^#[0-9a-f]{6}$/.test(h);
 /**
  * Les choses à décider d'un relevé, et leur compte par page. Un relevé d'avant n'a pas d'éléments : rien n'est relevé.
  * @param {import('../composants/constat.js').ReleveFichier} releve
- * @param {{ classement?: import('../composants/classement.js').Classement, table?: Table, regles?: Regles }} [opts]
+ * @param {{ classement?: import('../composants/classement.js').Classement, table?: Table, regles?: Regles, marque?: Marque | null }} [opts]
+ *   marque : les valeurs des rôles de la marque saisie ; sans elle, « change l'aspect » n'est pas mesuré
  * @returns {Roles}
  */
-export function rolesDuReleve(releve, { classement, table = lireTable(), regles = lireRegles() } = {}) {
-  if (!Array.isArray(releve.elements)) return { releves: false, pages: [], choses: [] };
+export function rolesDuReleve(releve, { classement, table = lireTable(), regles = lireRegles(), marque = null } = {}) {
+  if (!Array.isArray(releve.elements)) return { releves: false, gabarit: compte([]), pages: [], choses: [] };
   const S = Object.fromEntries(Object.entries(regles.seuils).map(([k, v]) => [k, v.valeur]));
   const texteRegle = new Map(regles.regles.map((g) => [g.id, g.regle]));
   const sansTeinte = (/** @type {string} */ h) => chroma(h) < S.sansTeinte;
@@ -111,13 +126,18 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
   };
 
   const vues = releve.pages.map((p, i) => ({ ...p, i })).filter((p) => !p.erreur);
+  // Le gabarit : un élément présent une fois sur chaque page vue, au même chemin, avec le même texte.
+  const lus = releve.elements.map((e, k) => ({ id: String(k), page: e.page, e })).filter((x) => !releve.pages[x.page]?.erreur);
+  const duGabarit = gabarit(lus, vues.length, (x) => JSON.stringify([x.e.chemin, x.e.extrait]));
+  /** @type {Map<Element, boolean>} */
+  const estGabarit = new Map(lus.map((x) => [x.e, duGabarit.has(x.id)]));
   /** @type {Map<string, Chose>} */
   const choses = new Map();
   /** @type {Map<number, number>} */
   const nonLus = new Map();
   /**
    * @param {Element} e @param {unknown[]} cle
-   * @param {Omit<Chose, 'page' | 'pages' | 'fois' | 'exemple'>} c
+   * @param {Omit<Chose, 'page' | 'premiere' | 'pages' | 'fois' | 'exemple' | 'gabarit' | 'aspect'>} c
    */
   const poser = (e, cle, c) => {
     const k = JSON.stringify(cle);
@@ -125,11 +145,12 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
     const deja = choses.get(k);
     if (deja) {
       deja.fois++;
+      deja.gabarit &&= estGabarit.get(e) === true;
       if (!deja.pages.includes(nom)) deja.pages.push(nom);
       if (!deja.exemple && e.extrait) deja.exemple = e.extrait;
       return;
     }
-    choses.set(k, { ...c, page: nom, pages: [nom], fois: 1, exemple: e.extrait });
+    choses.set(k, { ...c, page: nom, premiere: e.page, pages: [nom], fois: 1, exemple: e.extrait, gabarit: estGabarit.get(e) === true, aspect: null });
   };
   /** @param {Partie | undefined} p @param {'fond' | 'texte' | 'bordure' | 'style'} champ */
   const deLaTable = (p, champ) =>
@@ -252,10 +273,84 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
   }
 
   const toutes = [...choses.values()];
-  const pages = vues.map((v) => {
-    const ici = toutes.filter((c) => c.page === v.nom);
-    const de = (/** @type {Source} */ s) => ici.filter((c) => c.source === s).length;
-    return { nom: v.nom, adresse: v.adresse, choses: ici.length, composant: de('composant'), regle: de('règle'), propose: de('proposé'), aToi: de('à toi'), nonLus: nonLus.get(v.i) ?? 0 };
-  });
-  return { releves: true, pages, choses: toutes };
+  for (const c of toutes) if (c.source === 'composant' || c.source === 'règle') c.aspect = aspectDe(c, marque);
+  const pages = vues.map((v) => ({ rang: v.i, nom: v.nom, adresse: v.adresse, ...compte(toutes.filter((c) => c.premiere === v.i && !c.gabarit)), nonLus: nonLus.get(v.i) ?? 0 }));
+  return { releves: true, gabarit: compte(toutes.filter((c) => c.gabarit)), pages, choses: toutes };
+}
+
+/** Le compte de choses, par source. @param {Chose[]} l @returns {Compte} */
+function compte(l) {
+  const de = (/** @type {Source} */ s) => l.filter((c) => c.source === s).length;
+  return { choses: l.length, composant: de('composant'), regle: de('règle'), propose: de('proposé'), aToi: de('à toi') };
+}
+
+/**
+ * Ce qu'un rôle d'office change à l'aspect d'une chose, s'il se voit : une couleur au-delà de ΔE 5, ou deux pas de taille.
+ * @param {Chose} c @param {Marque | null} marque
+ * @returns {Aspect}
+ */
+function aspectDe(c, marque) {
+  if (!marque) return { mesure: false, raison: 'non mesuré, aucune marque saisie' };
+  const sansValeur = { mesure: /** @type {const} */ (false), raison: 'non mesuré, le rôle n’a pas de valeur dans la marque' };
+  if (c.genre === 'style') {
+    const t = marque.tailles.get(String(c.role));
+    const taille = Number(c.parametres.taille);
+    if (t === undefined || !marque.pas.length) return sansValeur;
+    const pas = (/** @type {number} */ px) => marque.pas.reduce((b, x, i) => (Math.abs(x - px) < Math.abs(marque.pas[b] - px) ? i : b), 0);
+    return { mesure: true, change: Math.abs(pas(taille) - pas(t)) >= 2, ecart: `${taille} → ${t} px` };
+  }
+  const v = marque.couleurs.get(String(c.role));
+  const p = String(c.genre === 'paire' ? c.parametres.texte : c.parametres.couleur);
+  if (!v) return sansValeur;
+  if (!hex(p)) return { mesure: false, raison: 'non mesuré, la couleur n’a pas été lue' };
+  const e = Math.round(dE(p, v) * 10) / 10;
+  return { mesure: true, change: e > 5, ecart: `${p} → ${v}, ΔE ${e}` };
+}
+
+/**
+ * Les valeurs des rôles d'une marque écrite (son resolver), en clair et en large : la couleur de chaque rôle, la taille
+ * de chaque style de texte, ses pas de taille.
+ * @param {string} dossier le dossier de la marque, qui porte son resolver
+ * @returns {Marque}
+ */
+export function valeursDeMarque(dossier) {
+  const set = loadRoles(dossier);
+  const couleurs = new Map([...resolveRoles(set.semantique, set.primitives, set.marque)].map(([k, v]) => [k, v.hex]));
+  /** @type {Map<string, any>} */
+  const tout = new Map();
+  for (const f of [set.primitives, set.marque, set.semantique]) for (const [k, v] of flattenTokens(f)) tout.set(k, v);
+  /** @param {any} v @param {string} depuis */
+  const px = (v, depuis) => {
+    const { valeur } = resoudreAlias(tout, v, { depuis, chaine: [depuis] });
+    return valeur?.unit === 'rem' ? valeur.value * 16 : valeur?.unit === 'px' ? valeur.value : null;
+  };
+  /** @type {Map<string, number>} */
+  const tailles = new Map();
+  for (const [k, v] of tout) {
+    if (!k.startsWith('typography.') || k.endsWith('.$root') || !v.$value?.fontSize) continue;
+    const t = px(v.$value.fontSize, k);
+    if (t !== null) tailles.set(k, t);
+  }
+  const pas = [...new Set([...tout].filter(([k, v]) => k.startsWith('font-size.') && v.$value).map(([k, v]) => px(v.$value, k)).filter((x) => x !== null))].sort((a, b) => /** @type {number} */ (a) - /** @type {number} */ (b));
+  return { couleurs, tailles, pas: /** @type {number[]} */ (pas) };
+}
+
+/** @param {number} n @param {string} un @param {string} plusieurs */
+const accord = (n, un, plusieurs) => `${n} ${n < 2 ? un : plusieurs}`;
+
+/**
+ * Les rôles en une phrase, pour les faits du chat : le gabarit, puis chaque page dans l'ordre, puis ce qui change l'aspect ;
+ * sans guillemets, comme tous les faits.
+ * @param {Roles | null} r
+ */
+export function phraseDesRoles(r) {
+  if (!r?.releves) return 'non relevés : partie mesurée avant ; à la demande de l’humain, mesurer de nouveau ses pages';
+  const dit = (/** @type {Compte} */ c) => `${c.composant + c.regle} d’office (${c.composant} par composant, ${c.regle} par règle), ${accord(c.propose, 'proposée', 'proposées')}, ${c.aToi} à toi`;
+  const office = r.choses.filter((c) => c.aspect);
+  const mesurees = office.filter((c) => c.aspect?.mesure);
+  const sansMarque = office.some((c) => c.aspect?.mesure === false && c.aspect.raison.endsWith('aucune marque saisie'));
+  const aspect = !mesurees.length && sansMarque
+    ? 'change l’aspect : non mesuré, aucune marque saisie'
+    : `change l’aspect : ${mesurees.filter((c) => c.aspect?.mesure && c.aspect.change).length} sur ${accord(mesurees.length, 'mesurée', 'mesurées')}`;
+  return [...(r.gabarit.choses ? [`gabarit, une fois : ${dit(r.gabarit)}`] : []), ...r.pages.map((p, i) => `page ${i + 1}, ${p.nom} : ${dit(p)}`), aspect].join(' ; ');
 }

@@ -2,7 +2,7 @@
 // @ts-check
 /**
  * npm run composants -- <adresse> [<chemin>…] [options]
- * npm run composants -- --releve <dossier> [--decisions <fichier>] [--classement <fichier>] [--nom <texte>] [--out <dossier>]
+ * npm run composants -- --releve <dossier> [--decisions <fichier>] [--classement <fichier>] [--marque <dossier>] [--nom <texte>] [--out <dossier>]
  *
  * Constat des composants d'un site (D46) : il ne juge rien. D18 : sort en 0, ou en 2 sur une panne (fichier absent ou
  * illisible, option inconnue, page qui ne se charge pas : constat écrit sans elle ; aucune page relevée : rien d'écrit).
@@ -16,7 +16,7 @@ import { assurerSiteDemo } from '../lib/site-demo.js';
 import { noterReleve } from '../lib/avancement.js';
 
 const USAGE = `Usage : npm run composants -- <adresse> [<adresse ou chemin relatif>…] [options]
-        npm run composants -- --releve <dossier> [--decisions <fichier>] [--classement <fichier>] [--nom <texte>] [--out <dossier>]
+        npm run composants -- --releve <dossier> [--decisions <fichier>] [--classement <fichier>] [--marque <dossier>] [--nom <texte>] [--out <dossier>]
 
   Regarde les pages d'une même origine, au repos, et rend un constat de leurs pièces d'interface :
   types, versions, origine, rendu, poids, captures, code ; cinq scores en « x sur y ». Il ne juge rien.
@@ -26,6 +26,7 @@ Options :
                              sans elle : aucun framework reconnu, tout marche pareil
   --decisions <fichier>      décisions du designer : versions à garder, sort des blocs non identifiés
   --classement <fichier>     boutons et liens classés par l'IA ou par l'humain, écrit par npm run classer
+  --marque <dossier>         marque saisie (son resolver) : les rôles d'office disent ce qui change l'aspect
   --releve <dossier>         refaire le constat depuis un relevé écrit (releve.json, captures/), sans navigateur
   --nom <texte>              nom du site affiché dans le constat (défaut : l'hôte de l'adresse)
   --viewport <LxH>           fenêtre (défaut : 1366x900) ; une seule largeur par constat
@@ -45,6 +46,7 @@ export function parseComposantsArgs(argv) {
       signatures: { type: 'string', multiple: true },
       decisions: { type: 'string' },
       classement: { type: 'string' },
+      marque: { type: 'string' },
       nom: { type: 'string' },
       releve: { type: 'string' },
       viewport: { type: 'string', default: '1366x900' },
@@ -73,6 +75,7 @@ export function parseComposantsArgs(argv) {
       signatures: values.signatures ?? [],
       decisions: values.decisions,
       classement: values.classement,
+      marque: values.marque,
       nom: values.nom,
       viewport: { width: Number(vp[1]), height: Number(vp[2]) },
       waitMs,
@@ -98,7 +101,7 @@ async function main() {
   let r;
   try {
     r = parsed.releve
-      ? await recalculer({ releve: parsed.releve, decisions: options.decisions, classement: options.classement, nom: options.nom, outRoot: options.outRoot })
+      ? await recalculer({ releve: parsed.releve, decisions: options.decisions, classement: options.classement, marque: options.marque, nom: options.nom, outRoot: options.outRoot })
       : await runComposants({ ...options, log: (m) => console.log(m) });
   } catch (e) {
     if (av) noterReleve(av, options.outRoot, 'pas fait', String(/** @type {any} */ (e)?.message ?? e).split('\n')[0]);

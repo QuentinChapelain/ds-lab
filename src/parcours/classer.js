@@ -14,6 +14,7 @@ import { lireJson } from '../lib/fichiers.js';
 import { comptee, occurrence, nomDuType, typeDe } from '../composants/pieces.js';
 import { COMPOSANTS_CLASSABLES, MOTIF_MAX, TYPES_A_CLASSER, cleIdentite, entreeDe, identiteDe, lireClassement, validerClassement } from '../composants/classement.js';
 import { recalculer } from '../composants/run.js';
+import { RESOLVER } from '../tokens/resolver.js';
 import { CLASSEMENT, plusRecent } from './etat.js';
 
 /**
@@ -192,6 +193,8 @@ export async function classer(projet, s, g, { now = new Date() } = {}) {
   const fichier = join(projet.dossier, CLASSEMENT);
   writeFileSync(fichier, `${JSON.stringify({ $comment: 'Boutons et liens classés par l’IA du chat ou par l’humain (D110) ; écrit par npm run classer.', ...r.classement }, null, 2)}\n`);
   const decisions = join(projet.sorties, 'decisions-composants.json');
-  const constat = await recalculer({ releve: dossier, decisions: existsSync(decisions) ? decisions : undefined, classement: fichier, nom: projet.produit, outRoot: join(projet.sorties, 'composants', s.id), now });
+  // La marque saisie, si elle est écrite : les rôles d'office disent ce qui change l'aspect (D112).
+  const marque = s.dossierMarque && existsSync(join(s.dossierMarque, RESOLVER)) ? s.dossierMarque : undefined;
+  const constat = await recalculer({ releve: dossier, decisions: existsSync(decisions) ? decisions : undefined, classement: fichier, marque, nom: projet.produit, outRoot: join(projet.sorties, 'composants', s.id), now });
   return { ...r, dir: constat.dir, aClasser: constat.constat.classement.aClasser };
 }

@@ -22,7 +22,7 @@ import { construireConstat, aCapturer } from './constat.js';
 import { lireDecisions } from './decisions.js';
 import { lireClassement } from './classement.js';
 import { idDe, nommerFondues } from './pieces.js';
-import { rolesDuReleve } from '../roles/roles.js';
+import { rolesDuReleve, valeursDeMarque } from '../roles/roles.js';
 
 /** Densité des captures : pixels de l'image par px CSS. */
 const DENSITE = 2;
@@ -58,6 +58,7 @@ const dateDe = (d) => stampOf(d).replace(/T(\d\d)(\d\d)$/, ' $1:$2');
  * @property {string[]} [signatures]   tables de signatures (aucune : tout marche pareil, sans framework)
  * @property {string} [decisions]      fichier de décisions du designer
  * @property {string} [classement]     boutons et liens classés par l'IA ou par l'humain (D110)
+ * @property {string} [marque]         dossier de la marque saisie (son resolver) : « change l'aspect » se mesure (D112)
  * @property {string} [nom]           nom du site affiché dans le constat (sans lui : l'hôte)
  * @property {{ width: number, height: number }} [viewport]
  * @property {number} [waitMs]
@@ -152,7 +153,7 @@ export async function runComposants(opts) {
     direRefusees(context, log);
     const constat = construireConstat(brut, decisions, { nom: opts.nom, classement });
     const dir = await freeOutputDir(outRoot, hotes[0], stampOf(now));
-    const fichiers = [...(await ecrireConstat(dir, brut, constat, images)), await ecrireRoles(dir, rolesDuReleve(brut, { classement }))];
+    const fichiers = [...(await ecrireConstat(dir, brut, constat, images)), await ecrireRoles(dir, rolesDuReleve(brut, { classement, marque: opts.marque ? valeursDeMarque(opts.marque) : null }))];
     return { dir, fichiers, constat, tombees: pages.filter((p) => p.erreur).map((p) => `${p.adresse} (${p.erreur})`), imagesTombees: tombees.length };
   } finally {
     await browser.close();
@@ -172,9 +173,9 @@ async function ecrireRoles(dir, roles) {
 /**
  * Constat recalculé depuis un relevé écrit (releve.json et ses captures), sans navigateur, avec les décisions et le
  * classement donnés.
- * @param {{ releve: string, decisions?: string, classement?: string, nom?: string, outRoot?: string, now?: Date }} opts
+ * @param {{ releve: string, decisions?: string, classement?: string, marque?: string, nom?: string, outRoot?: string, now?: Date }} opts
  */
-export async function recalculer({ releve, decisions, classement, nom, outRoot = 'local/composants', now = new Date() }) {
+export async function recalculer({ releve, decisions, classement, marque, nom, outRoot = 'local/composants', now = new Date() }) {
   /** @type {import('./constat.js').ReleveFichier} */
   const brut = lireJson(join(releve, 'releve.json'));
   if (!brut || !Array.isArray(brut.lignes) || !Array.isArray(brut.pages) || typeof brut.site !== 'string') throw new Error(`${join(releve, 'releve.json')} : relevé illisible (lignes, pages, site attendus)`);
@@ -191,6 +192,6 @@ export async function recalculer({ releve, decisions, classement, nom, outRoot =
   }
   const constat = construireConstat(brut, d, { nom, classement: classement ? lireClassement(classement) : undefined });
   const dir = await freeOutputDir(outRoot, new URL(brut.site).host, stampOf(now));
-  const fichiers = [...(await ecrireConstat(dir, brut, constat, images)), await ecrireRoles(dir, rolesDuReleve(brut, { classement: classement ? lireClassement(classement) : undefined }))];
+  const fichiers = [...(await ecrireConstat(dir, brut, constat, images)), await ecrireRoles(dir, rolesDuReleve(brut, { classement: classement ? lireClassement(classement) : undefined, marque: marque ? valeursDeMarque(marque) : null }))];
   return { dir, fichiers, constat, tombees: brut.pages.filter((p) => p.erreur).map((p) => `${p.adresse} (${p.erreur})`), imagesTombees: brut.capturesTombees?.length ?? 0 };
 }

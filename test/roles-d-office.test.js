@@ -13,8 +13,13 @@
  *       à contour proposés, nu d'office ; carte blanche d'office, colorée proposée ; titre et appoint d'une carte d'office,
  *       son badge à toi ; lien teinté d'office, sans teinte proposé, de menu proposé en texte par défaut, sans style à
  *       lui ; la liste déroulante d'office, la case à cocher proposée ;
+ *   RO5 le gabarit : ce qui est sur chaque page, au même endroit avec le même texte (l'en-tête, le menu, le pied), compté
+ *       une fois, à part, et hors des pages ;
+ *   RO6 « change l'aspect », seulement ce qui se voit, pour ce qui est attribué d'office : une couleur au-delà de ΔE 5, ou
+ *       deux pas de taille ; un pas de taille seul, ou la graisse seule, rien ; sans marque saisie, « non mesuré » ;
  *   RO7 ce qui sort : roles.json, à côté du constat, par page dans l'ordre de la mesure, chaque chose comptée sur la
- *       première page où elle paraît ; un relevé d'avant le dit, « non relevés ».
+ *       première page où elle paraît, par son rang (deux pages peuvent avoir le même nom) ; un relevé d'avant le dit,
+ *       « non relevés » ; une phrase dans les faits du chat.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,7 +31,8 @@ import { fileURLToPath } from 'node:url';
 import { startFixtureServers } from './helpers/serveur.js';
 import { runComposants } from '../src/composants/run.js';
 import { flattenTokens } from '../src/tokens/roles.js';
-import { rolesDuReleve } from '../src/roles/roles.js';
+import { rolesDuReleve, phraseDesRoles, valeursDeMarque } from '../src/roles/roles.js';
+import { deltaE, toLab } from '../src/lib/color.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const lire = (/** @type {string} */ f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
@@ -137,19 +143,81 @@ test('RO7 roles.json, par page dans l’ordre ; une chose comptée sur sa premi�
   assert.equal(roles.releves, true);
   assert.deepEqual(roles.pages.map((/** @type {any} */ p) => p.nom), ['une', 'deux']);
   for (const p of roles.pages) {
-    const ici = roles.choses.filter((/** @type {any} */ c) => c.page === p.nom);
+    const ici = roles.choses.filter((/** @type {any} */ c) => c.premiere === p.rang && !c.gabarit);
     assert.deepEqual(
       [p.choses, p.composant, p.regle, p.propose, p.aToi],
       [ici.length, ...['composant', 'règle', 'proposé', 'à toi'].map((s) => ici.filter((/** @type {any} */ c) => c.source === s).length)],
     );
   }
-  assert.equal(roles.pages.reduce((/** @type {number} */ s, /** @type {any} */ p) => s + p.choses, 0), roles.choses.length);
+  assert.equal(roles.pages.reduce((/** @type {number} */ s, /** @type {any} */ p) => s + p.choses, 0) + roles.gabarit.choses, roles.choses.length);
   // La page deux n'apporte que ce qu'elle a de neuf : son titre 2 bleu, sa couleur et son style.
   assert.deepEqual(
     roles.choses.filter((/** @type {any} */ c) => c.page === 'deux').map((/** @type {any} */ c) => [c.genre, c.emploi]).sort(),
     [['paire', 'titre 2'], ['style', 'titre 2']],
   );
+  // Deux pages du même nom (un index et un autre index) : chacune compte les siennes.
+  const memeNom = rolesDuReleve({ ...releve, pages: releve.pages.map((/** @type {any} */ p) => ({ ...p, nom: 'index' })) });
+  assert.deepEqual(memeNom.pages.map((p) => p.choses), roles.pages.map((/** @type {any} */ p) => p.choses));
   // Un relevé d'avant n'a pas d'éléments : les rôles ne sont pas relevés.
   const vieux = rolesDuReleve({ ...releve, elements: undefined });
   assert.deepEqual([vieux.releves, vieux.pages, vieux.choses], [false, [], []]);
+  // La phrase des faits : le gabarit, puis chaque page, dans l'ordre.
+  assert.match(
+    phraseDesRoles(roles),
+    /^gabarit, une fois : \d+ d’office \(\d+ par composant, \d+ par règle\), \d+ proposées?, \d+ à toi ; page 1, une : \d+ d’office \(\d+ par composant, \d+ par règle\), \d+ proposées?, \d+ à toi ; page 2, deux : 1 d’office \(0 par composant, 1 par règle\), 0 proposée, 1 à toi ; change l’aspect : non mesuré, aucune marque saisie$/,
+  );
+  assert.equal(phraseDesRoles(vieux), 'non relevés : partie mesurée avant ; à la demande de l’humain, mesurer de nouveau ses pages');
+  assert.equal(phraseDesRoles(null), phraseDesRoles(vieux));
+});
+
+test('RO5 le gabarit : l’en-tête, le menu et le pied comptés une fois, à part', () => {
+  const g = (/** @type {Record<string, any>} */ q) => chose(q).gabarit;
+  assert.equal(g({ genre: 'paire', emploi: 'texte', endroit: 'en-tête' }), true);
+  assert.equal(g({ genre: 'paire', composant: 'Link', partie: 'menu' }), true);
+  assert.equal(g({ genre: 'aplat', endroit: 'pied' }), true);
+  assert.equal(g({ genre: 'bordure', endroit: 'en-tête' }), true);
+  assert.equal(g({ genre: 'paire', emploi: 'titre 1', endroit: 'contenu' }), false, 'un autre texte sur chaque page');
+  const dans = roles.choses.filter((/** @type {any} */ c) => c.gabarit);
+  assert.deepEqual(
+    [roles.gabarit.choses, roles.gabarit.composant, roles.gabarit.regle, roles.gabarit.propose, roles.gabarit.aToi],
+    [dans.length, ...['composant', 'règle', 'proposé', 'à toi'].map((s) => dans.filter((/** @type {any} */ c) => c.source === s).length)],
+  );
+  assert.ok(roles.gabarit.choses >= 7);
+  // Une seule page : pas de gabarit.
+  const seule = rolesDuReleve({ ...releve, pages: [releve.pages[0]], lignes: releve.lignes.filter((/** @type {any} */ l) => l.page === 0), elements: releve.elements.filter((/** @type {any} */ e) => e.page === 0) });
+  assert.equal(seule.gabarit.choses, 0);
+});
+
+test('RO6 change l’aspect : ce qui se voit, d’office ; sans marque, non mesuré', () => {
+  // Sans marque : chaque chose d'office dit « non mesuré » ; une chose proposée ou à toi ne dit rien.
+  for (const c of roles.choses)
+    assert.deepEqual(c.aspect, c.source === 'composant' || c.source === 'règle' ? { mesure: false, raison: 'non mesuré, aucune marque saisie' } : null);
+  // Une marque écrite à la main : les valeurs de ses rôles et ses pas de taille.
+  const marque = {
+    couleurs: new Map([['text.default', '#222222'], ['background.inverse', '#000000'], ['text.on-inverse', '#ffffff']]),
+    tailles: new Map([['typography.heading.1', 32], ['typography.supporting-text', 12], ['typography.body.medium', 20], ['typography.label', 16]]),
+    pas: [12, 14, 16, 18, 20, 24, 32],
+  };
+  const avec = rolesDuReleve(releve, { marque });
+  const a = (/** @type {Record<string, any>} */ q) => {
+    const l = avec.choses.filter((/** @type {any} */ c) => Object.entries(q).every(([k, v]) => (k in c.parametres ? c.parametres[k] : c[k]) === v));
+    assert.equal(l.length, 1, JSON.stringify(q));
+    return l[0].aspect;
+  };
+  assert.equal(a({ genre: 'paire', emploi: 'titre 1', endroit: 'contenu' }).change, false, 'la même couleur');
+  assert.equal(a({ genre: 'aplat', endroit: 'pied' }).change, true, 'ΔE au-delà de 5');
+  assert.equal(a({ genre: 'style', emploi: 'texte d’appoint', endroit: 'contenu' }).change, false, 'un pas de taille seul');
+  assert.equal(a({ genre: 'style', emploi: 'texte', endroit: 'contenu', taille: 16 }).change, true, 'deux pas de taille');
+  assert.equal(a({ genre: 'style', composant: 'Button' }).change, false, 'la graisse seule');
+  assert.deepEqual(a({ genre: 'bordure', endroit: 'en-tête' }), { mesure: false, raison: 'non mesuré, le rôle n’a pas de valeur dans la marque' });
+  for (const c of avec.choses.filter((/** @type {any} */ c) => c.aspect?.mesure && c.genre !== 'style')) {
+    const v = /** @type {string} */ (marque.couleurs.get(c.role));
+    const p = c.genre === 'paire' ? c.parametres.texte : c.parametres.couleur;
+    assert.equal(c.aspect.change, deltaE(toLab(p), toLab(v)) > 5, `${c.emploi} ${p} → ${v}`);
+  }
+  // Une marque écrite : ses rôles et ses pas se lisent dans ses jetons.
+  const orbe = valeursDeMarque(join(ROOT, 'tokens', 'orbe-cafe'));
+  assert.match(String(orbe.couleurs.get('text.default')), /^#[0-9a-f]{6}$/);
+  assert.equal(orbe.tailles.get('typography.body.medium'), 16);
+  assert.ok(orbe.pas.length > 4 && orbe.pas.every((x, i) => i === 0 || x > orbe.pas[i - 1]));
 });

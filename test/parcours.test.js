@@ -556,6 +556,8 @@ test('PC17 les faits de chaque état : une ligne par fait, sans guillemets ni no
     '  Fait : la mesure des pages',
     '  Chiffre : 70 valeurs différentes affichées',
     '  Écran : la dette',
+    // Une partie mesurée avant D112 : ses rôles d'office ne sont pas relevés.
+    '  Rôles : non relevés : partie mesurée avant ; à la demande de l’humain, mesurer de nouveau ses pages',
     // Une partie mesurée avant D111 : ses versions ne voient pas les couleurs.
     '  Couleurs : pas relevées : partie mesurée avant que les versions se comptent à ce qu’on voit ; l’écran demande de refaire la mesure ; à la demande de l’humain, mesurer de nouveau ses pages',
     '  Ensuite : l’écran devant et vérifié, puis la boîte de fin de tour : ce chiffre, la dette est à droite ; un seul bouton, Définir ma marque ; ok tapé vaut le clic ; sans boîte, une phrase, puis attendre ok ; Définir ma marque : parcours --passer dette',
