@@ -150,10 +150,11 @@ test('RO7 roles.json, par page dans l’ordre ; une chose comptée sur sa premi�
     );
   }
   assert.equal(roles.pages.reduce((/** @type {number} */ s, /** @type {any} */ p) => s + p.choses, 0) + roles.gabarit.choses, roles.choses.length);
-  // La page deux n'apporte que ce qu'elle a de neuf : son titre 2 bleu, sa couleur et son style.
+  // La page deux n'apporte que ce qu'elle a de neuf : son titre 2 bleu, sa couleur et son style ; et son encart à côté,
+  // le même aplat que celui de la page une à un autre endroit, avec son texte (D117).
   assert.deepEqual(
     roles.choses.filter((/** @type {any} */ c) => c.page === 'deux').map((/** @type {any} */ c) => [c.genre, c.emploi]).sort(),
-    [['paire', 'titre 2'], ['style', 'titre 2']],
+    [['aplat', 'aplat'], ['paire', 'texte'], ['paire', 'titre 2'], ['style', 'texte'], ['style', 'titre 2']],
   );
   // Deux pages du même nom (un index et un autre index) : chacune compte les siennes.
   const memeNom = rolesDuReleve({ ...releve, pages: releve.pages.map((/** @type {any} */ p) => ({ ...p, nom: 'index' })) });
@@ -164,7 +165,7 @@ test('RO7 roles.json, par page dans l’ordre ; une chose comptée sur sa premi�
   // La phrase des faits : le gabarit, puis chaque page, dans l'ordre.
   assert.match(
     phraseDesRoles(roles),
-    /^gabarit, une fois : \d+ d’office \(\d+ par composant, \d+ par règle\), \d+ proposées?, \d+ à toi ; page 1, une : \d+ d’office \(\d+ par composant, \d+ par règle\), \d+ proposées?, \d+ à toi ; page 2, deux : 1 d’office \(0 par composant, 1 par règle\), 0 proposée, 1 à toi ; change l’aspect : non mesuré, aucune marque saisie$/,
+    /^gabarit, une fois : \d+ d’office \(\d+ par composant, \d+ par règle\), \d+ proposées?, \d+ à toi ; page 1, une : \d+ d’office \(\d+ par composant, \d+ par règle\), \d+ proposées?, \d+ à toi ; page 2, deux : 2 d’office \(0 par composant, 2 par règle\), 0 proposée, 3 à toi ; change l’aspect : non mesuré, aucune marque saisie$/,
   );
   assert.equal(phraseDesRoles(vieux), 'non relevés : partie mesurée avant ; à la demande de l’humain, mesurer de nouveau ses pages');
   assert.equal(phraseDesRoles(null), phraseDesRoles(vieux));
