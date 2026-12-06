@@ -33,6 +33,7 @@
     "serveurs": "node src/cli/serveurs.js",
     "parcours": "node src/cli/parcours.js",
     "reduce": "node src/cli/reduce.js",
+    "roles": "node src/cli/roles.js",
     "saisie": "node src/cli/saisie.js",
     "demo": "node test/helpers/demo.js",
     "test": "node --test \"test/**/*.test.js\"",

@@ -137,6 +137,14 @@ Un fait n'est écrit que s'il est vrai à ce moment. « Reste » nomme les déci
 - La mesure lancée, l'écran de la mesure en cours paraît au rechargement : lancer la mesure que donne `parcours`, sans rien dire de plus qu'une phrase (« je mesure tes pages »).
 - La mesure faite, l'écran passe seul à la dette. Le résumé de la boîte porte le chiffre des faits ; ne rien redire de ce que l'écran montre. Puis le passage : « Définir ma marque ».
 
+## Écrire la feuille des rôles
+
+À la fin de la revue par rôle, l'écran dit : « Dis dans le chat : écris la feuille des rôles ». C'est un passage, comme les autres : il se fait ici.
+
+- À cette phrase : `cd "$DS_LAB" && npm run roles -- <chemin du projet>`. Il écrit, dans les sorties, les feuilles ajoutées, `tokens.css` et les règles pour le développeur ; aucune feuille du site n'est touchée.
+- Dire en une phrase ce qu'il a écrit, avec ses chiffres, et que l'écran le montre au rechargement. Sortie 1 : des choses ne sont pas écrites en entier ; ce n'est pas une panne, les règles disent pourquoi et quoi faire.
+- Jamais sans la phrase de l'humain, et jamais pendant une mesure.
+
 ## Classer les boutons et les liens
 
 Les règles rangent un bouton ou un lien par sa structure ; elles ne savent pas qu'un « 2 » est une page d'une pagination, ni que « Payées » est un filtre. C'est l'IA qui le voit, une fois, à la dette.

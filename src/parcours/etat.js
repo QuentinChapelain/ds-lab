@@ -19,6 +19,7 @@ import { compterDecisions, decisionKeysOrphelines } from '../reduce/propose.js';
 import { RESOLVER } from '../tokens/resolver.js';
 import { pageName, VALEURS_APRES } from '../verify/reference.js';
 import { DECISIONS_ROLES } from '../roles/revue.js';
+import { FEUILLE_DES_ROLES } from '../roles/feuille.js';
 import { detteDe, valeurs as valeursDe } from './dette.js';
 import { fondationsDe } from './fondations.js';
 import { apercu, lireMarque } from './marque.js';
@@ -155,7 +156,7 @@ const TEMPS = /** @type {const} */ ([
 ]);
 
 /**
- * @typedef {{ roles: string, captures: string, decisions: string, site: Site, marque: boolean }} RevueParRole  roles : le fichier
+ * @typedef {{ roles: string, captures: string, decisions: string, feuille: string, feuilleServie: string, site: Site, marque: boolean }} RevueParRole  roles : le fichier
  *   roles.json de la mesure ; captures : l'adresse de son dossier ; decisions : sorties/decisions-roles.json ; marque :
  *   la marque du site est écrite, la revue s'ouvre (D114)
  */
@@ -623,7 +624,7 @@ export function calculerEtat(projet, { base = process.cwd(), voir = null, mainte
     const fichier = join(dossier, 'roles.json');
     const roles = existsSync(fichier) ? lireJson(fichier) : null;
     const d = premierEcran.site.dossierMarque;
-    if (roles?.releves) revueParRole = { roles: fichier, captures: href(dossier), decisions: join(sorties, DECISIONS_ROLES), site: premierEcran.site, marque: !!d && existsSync(join(d, RESOLVER)) };
+    if (roles?.releves) revueParRole = { roles: fichier, captures: href(dossier), decisions: join(sorties, DECISIONS_ROLES), feuille: join(sorties, FEUILLE_DES_ROLES), feuilleServie: href(join(sorties, FEUILLE_DES_ROLES)), site: premierEcran.site, marque: !!d && existsSync(join(d, RESOLVER)) };
   }
   // Des sources qui ne sont pas celles du site mesuré (D107) : jugées sur sa mesure, dites au moment de la dette.
   /** @returns {string | null} */

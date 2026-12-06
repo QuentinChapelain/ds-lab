@@ -37,6 +37,7 @@ npm run parties -- [<dossier>]   pose le dossier des parties, une fois, sans rie
 npm run partie -- [--demo | --garder | --supprimer | --arreter]   la partie de la discussion en cours (DS_LAB_SESSION) : la retrouve ou la pose, dit son titre, son site et sa marque ; démo, gardée, supprimée, son parcours arrêté
 npm run serveurs -- [--arreter] [<dossier>]   les parties et ce qui tourne (port, depuis quand, version du code) ; --arreter arrête les orphelins
 npm run figer -- <adresse> [<chemin>…] --copie <dossier>   garde une copie des pages, que audit, composants, reduce, ajout et verify lisent avec --copie, sans réseau (D109)
+npm run roles -- <projet.json> [--site <id>]   écrit la feuille des rôles d'une partie, à la fin de la revue par rôle : feuilles ajoutées, tokens.css et règles pour le développeur, dans le dossier « feuille-des-roles » des sorties ; sortie 1 s'il reste une chose non écrite en entier (D118)
 npm run classer -- <projet.json> [--groupe <type> | --pieces <id,…> --composant <nom>] --motif <phrase>   les boutons et les liens d'une partie : sans geste, les groupes à regarder ; avec, le classement écrit et le constat refait ; --par designer gagne toujours (D110)
 npm run jeu -- <dossier>   pose le dossier de jeu, branché sur ce clone, ou le remet à son départ
 npm run projet -- <dossier>   pose un dossier de projet neutre, pour jouer le parcours sur un site réel, ou le remet à son départ
