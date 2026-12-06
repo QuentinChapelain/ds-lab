@@ -210,6 +210,24 @@ export function vueDeLaRevue(roles, d, o = {}) {
 }
 
 /**
+ * Ce que porte chaque chose, la revue lue : un rôle, par l'outil (d'office, pas reprise) ou par l'humain (accepté,
+ * choisi, ou repris d'une décision prise ailleurs) ; sinon rien : gardée hors du système, remise à plus tard, ou à
+ * décider encore. C'est ce que la feuille des rôles écrit.
+ * @param {Roles} roles @param {Decisions} d
+ * @returns {{ chose: Chose, etat: 'rôle' | 'hors système' | 'plus tard' | 'à décider', role: string | null, par: 'toi' | 'office' | null }[]}
+ */
+export function rolesTranches(roles, d) {
+  d = rattacher(roles, d);
+  return roles.choses.map((chose) => {
+    const x = d.decisions[chose.cle];
+    if (!x) return aDecider(chose) || !chose.role ? { chose, etat: /** @type {const} */ ('à décider'), role: null, par: null } : { chose, etat: /** @type {const} */ ('rôle'), role: chose.role, par: /** @type {const} */ ('office') };
+    if ((x.geste === 'accepté' || x.geste === 'changé') && x.role) return { chose, etat: /** @type {const} */ ('rôle'), role: x.role, par: /** @type {const} */ ('toi') };
+    if (x.geste === 'hors système' || x.geste === 'plus tard') return { chose, etat: x.geste, role: null, par: null };
+    return { chose, etat: /** @type {const} */ ('à décider'), role: null, par: null };
+  });
+}
+
+/**
  * Un geste de l'écran, gardé dans le fichier des décisions. Rend la raison d'un refus en une phrase, ou null.
  * @param {string} fichier @param {Roles} roles
  * @param {{ geste?: string, cle?: string, role?: string, groupe?: string, etape?: string }} g

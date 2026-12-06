@@ -14,6 +14,7 @@ import { lireJson } from '../lib/fichiers.js';
 import { filDe, gabarit, style } from './ecrans.js';
 import { deciderRole, lireDecisionsRoles, vueDeLaRevue } from '../roles/revue.js';
 import { valeursDeMarque } from '../roles/roles.js';
+import { feuilleEcrite, REGLES_DES_ROLES } from '../roles/feuille.js';
 import { couleurDe, rolesAuChoix, rolesPourLaChose, texteQuiSuit, textesPosesSur } from '../roles/choix.js';
 import { repeindre } from './repeint.js';
 
@@ -356,7 +357,7 @@ function deja(v, ouvert) {
 }
 
 /** La fin d'une étape : ce qui a été décidé, ce qui vaut pour toutes les pages, la suivante. @param {Vue} v */
-function fin(v) {
+function fin(v, feuille = null) {
   const f = v.fin;
   if (!f) return '';
   const reprises = f.dapres ? `, dont ${nombre(f.dapres, 'reprise', 'reprises')} d’une décision déjà prise` : '';
@@ -364,7 +365,27 @@ function fin(v) {
   const suite = f.suivante
     ? `<a class="suivante" href="${esc(lien({ etape: f.suivante }))}">${v.etape.gabarit ? 'Page 1' : 'Page suivante'}</a>`
     : '<p>Dernière page de la mesure.</p>';
-  return `<section class="fin" aria-labelledby="t-fin"><h2 id="t-fin">${v.etape.gabarit ? 'Gabarit terminé' : 'Page terminée'}</h2><p>${esc(dit)}</p>${suite}</section>`;
+  return `<section class="fin" aria-labelledby="t-fin"><h2 id="t-fin">${v.etape.gabarit ? 'Gabarit terminé' : 'Page terminée'}</h2><p>${esc(dit)}</p>${suite}</section>${f.suivante || !feuille ? '' : laFeuille(feuille)}`;
+}
+
+/**
+ * La feuille des rôles (D118), à la fin de la dernière page : à écrire, écrite, ou plus à jour depuis une décision.
+ * Elle s'écrit dans le chat, comme tout passage (D92) : l'écran dit la phrase.
+ * @param {import('../roles/feuille.js').FeuilleEcrite & { regles?: string, marque?: string }} f  regles : l'adresse des
+ *   règles pour le développeur ; marque : celle de l'écran de la marque
+ */
+function laFeuille(f) {
+  const attente = f.aDecider ? `<p>${f.aDecider > 1 ? `${f.aDecider} choses attendent encore, plus tard compris : elles gardent leur valeur d’aujourd’hui, rien n’est écrit pour elles.` : '1 chose attend encore, plus tard compris : elle garde sa valeur d’aujourd’hui, rien n’est écrit pour elle.'}</p>` : '';
+  const dire = '<p class="dire">Dis dans le chat : « écris la feuille des rôles ».</p>';
+  const retour = `<a class="suivante" href="${esc(f.marque ?? '/')}">Retour à la marque</a>`;
+  let corps;
+  if (f.etat === 'à écrire') corps = `<p>Tes rôles peuvent s’écrire : une feuille de style à poser à côté du code du site, sans y toucher, et les règles pour le développeur.</p>${attente}${dire}`;
+  else {
+    const ecrit = `<p>${nombre(f.ecrites, 'déclaration écrite', 'déclarations écrites')} dans ${nombre(f.feuilles.length, 'feuille ajoutée', 'feuilles ajoutées')}.${f.nonEcrites ? ` ${nombre(f.nonEcrites, 'chose n’est pas écrite', 'choses ne sont pas écrites')} en entier : les règles pour le développeur disent pourquoi, et quoi faire.` : ''}</p>`;
+    const ou = `<p>Dans <code>${esc(f.dossier)}</code>${f.regles ? ` · <a href="${esc(f.regles)}">Les règles pour le développeur</a>` : ''}</p>`;
+    corps = f.etat === 'à jour' ? `${ecrit}${attente}${ou}${retour}` : `<p>La feuille n’est plus à jour : une décision a changé depuis qu’elle est écrite.</p>${dire}${ou}`;
+  }
+  return `<section class="fin" aria-labelledby="t-feuille"><h2 id="t-feuille">La feuille de tes rôles</h2>${corps}</section>`;
 }
 
 const REGLES = `
@@ -441,6 +462,9 @@ button.groupe { width: 100%; }
 .erreur-revue { color: var(--text-error); ${style('label')} }
 .fin, .sans-marque { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-between-blocks); padding: var(--padding-component); border-radius: var(--border-radius-surface); background: var(--background-subtle); }
 .suivante { display: inline-flex; align-items: center; min-height: var(--height-control-medium); padding: 0 var(--padding-component); border-radius: var(--border-radius-control); background: var(--background-interactive-strong); color: var(--text-on-interactive); text-decoration: none; ${style('label')} }
+.fin .dire { ${style('label')} }
+.fin code { overflow-wrap: anywhere; }
+.fin a:not(.suivante) { color: var(--text-info); }
 .suivante:hover { background: var(--background-interactive-strong-hover); }
 .bascules { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-between-components); ${style('label')} }
 .bascules a { color: var(--text-info); }
@@ -486,9 +510,11 @@ function dernier(v) {
 /**
  * L'écran de la revue par rôle.
  * @param {Vue} v
- * @param {{ produit: string, fil: string, captures: string, marque: Marque | null, entiere?: boolean, deja?: boolean, erreur?: string | null, choses?: Chose[] }} o
+ * @param {{ produit: string, fil: string, captures: string, marque: Marque | null, entiere?: boolean, deja?: boolean, erreur?: string | null, choses?: Chose[],
+ *   feuille?: (import('../roles/feuille.js').FeuilleEcrite & { regles?: string, marque?: string }) | null }} o
  *   captures : l'adresse du dossier de la mesure (`/sorties/…`) ; marque : les valeurs des rôles de la marque saisie ;
- *   deja : « Déjà attribué » ouvert ; choses : toutes celles de la mesure, pour les textes posés sur un fond
+ *   deja : « Déjà attribué » ouvert ; choses : toutes celles de la mesure, pour les textes posés sur un fond ; feuille :
+ *   ce que la fin de la dernière page dit de la feuille des rôles (D118)
  */
 export function ecranDeLaRevueParRole(v, o) {
   const etape = v.etape.cle;
@@ -514,7 +540,7 @@ export function ecranDeLaRevueParRole(v, o) {
     phrase: v.etape.gabarit ? 'Le gabarit · vaut pour toutes les pages' : `Page ${v.etape.numero} sur ${v.etape.total} · ${v.etape.nom}`,
     sousTete: `<div class="tete-revue">${pages}${avancement}</div>`,
     fil: o.fil,
-    corps: `<div class="ecran-revue"><section class="file" aria-label="La file">${compteurs(v, opts)}${erreur}${v.ouverte ? panneau(v, v.ouverte, choix) : fin(v)}${dernier(v)}${file}${deja(v, o.deja ?? false)}</section><section class="colonne-page" aria-label="La page">${apercu(v, { captures: o.captures, entiere: o.entiere ?? false, marque: o.marque, choses, montres })}</section></div>`,
+    corps: `<div class="ecran-revue"><section class="file" aria-label="La file">${compteurs(v, opts)}${erreur}${v.ouverte ? panneau(v, v.ouverte, choix) : fin(v, o.feuille ?? null)}${dernier(v)}${file}${deja(v, o.deja ?? false)}</section><section class="colonne-page" aria-label="La page">${apercu(v, { captures: o.captures, entiere: o.entiere ?? false, marque: o.marque, choses, montres })}</section></div>`,
     regles: REGLES,
   });
 }
@@ -551,8 +577,12 @@ export function revueServie(e, q) {
   // La marque d'abord (D114) : chaque rôle se montre par sa couleur dans la marque ; sans elle, l'écran mène à la saisie.
   const marque = marqueDe(r.site);
   if (!marque) return ecranSansMarque(e);
-  const v = vueDeLaRevue(roles, lireDecisionsRoles(r.decisions), { etape: q.get('etape') ?? undefined, chose: q.get('chose') ?? undefined });
-  return ecranDeLaRevueParRole(v, { produit: e.produit, fil: filDe(e, 'Revue par rôle'), captures: r.captures, marque, choses: roles.choses, entiere: q.get('entiere') === '1', deja: q.get('deja') === '1', erreur: q.get('erreur') });
+  const d = lireDecisionsRoles(r.decisions);
+  const v = vueDeLaRevue(roles, d, { etape: q.get('etape') ?? undefined, chose: q.get('chose') ?? undefined });
+  const ecrite = feuilleEcrite(r.feuille, roles, d);
+  const feuille = { ...ecrite, marque: e.revoir.includes('marque') ? '/?voir=marque' : '/', ...(ecrite.etat === 'à écrire' ? {} : { regles: `${r.feuilleServie}/${REGLES_DES_ROLES}` }) };
+  return ecranDeLaRevueParRole(v, {
+    feuille, produit: e.produit, fil: filDe(e, 'Revue par rôle'), captures: r.captures, marque, choses: roles.choses, entiere: q.get('entiere') === '1', deja: q.get('deja') === '1', erreur: q.get('erreur') });
 }
 
 /**

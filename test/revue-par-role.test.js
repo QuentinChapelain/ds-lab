@@ -360,7 +360,7 @@ const etatDe = (dossierMarque, decisions) =>
     moment: 'fondations',
     courante: { temps: 'Décider', cle: 'decisions', nom: 'Décisions' },
     revoir: ['marque'],
-    revueParRole: { roles: join(dir, 'roles.json'), captures: '/sorties/m', decisions, site: { pages: [], noms: {}, origine: site.origin, dossierMarque }, marque: !!dossierMarque },
+    revueParRole: { roles: join(dir, 'roles.json'), captures: '/sorties/m', decisions, feuille: join(dir, 'feuille-des-roles'), feuilleServie: '/sorties/feuille-des-roles', site: { pages: [], noms: {}, origine: site.origin, dossierMarque }, marque: !!dossierMarque },
   });
 
 test('RP9 la marque d’abord : sans marque, l’écran le dit et mène à la marque ; avec, la revue s’ouvre', () => {

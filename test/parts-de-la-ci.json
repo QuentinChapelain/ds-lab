@@ -49,6 +49,7 @@
       "test/e2e-marque.test.js",
       "test/exercices.test.js",
       "test/feuille-compressee.test.js",
+      "test/feuille-des-roles.test.js",
       "test/fiches.test.js",
       "test/fond-sous-image.test.js",
       "test/gris-neutre.test.js",

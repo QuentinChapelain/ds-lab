@@ -66,6 +66,8 @@ import { nomDeCouleur } from './choix.js';
  * @property {Boite[]} boites           où elle est, page par page, au plus BOITES
  *
  * @typedef {{ page: number, x: number, y: number, l: number, h: number }} Boite  page : son rang dans la mesure
+ * @typedef {{ page: number, chemin: string, extrait: string }} ElementDeChose  un élément qui porte une chose : sa page, par
+ *   son rang, son chemin depuis le body et son texte
  *
  * @typedef {{ mesure: true, change: boolean, ecart: string } | { mesure: false, raison: string }} Aspect
  * @typedef {{ couleurs: Map<string, string>, tailles: Map<string, number>, pas: number[] }} Marque  les valeurs des rôles
@@ -78,6 +80,9 @@ import { nomDeCouleur } from './choix.js';
  * @typedef {{ releves: boolean, gabarit: Compte, pages: PageDeRoles[], choses: Chose[] }} Roles
  */
 
+/** Le nom de chaque composant de la table, en mots d'usage. @returns {Map<string, string>} */
+export const nomsDesComposants = () => new Map(Object.entries(lireTable().composants).map(([k, c]) => [k, c.nom]));
+
 /** La table des composants, donnée de la couche commune. @returns {Table} */
 const lireTable = () => JSON.parse(readFileSync(join(COMMUN, 'roles-des-composants.json'), 'utf8'));
 /** Les règles hors composant, donnée de la couche commune. @returns {Regles} */
@@ -89,7 +94,7 @@ const BOITES = 40;
 /** Le groupe des aplats et des textes posés dessus. */
 const GROUPE_DES_APLATS = 'Aplats et leurs textes';
 /** Le nom d'un endroit, en mots d'usage. */
-const ENDROITS = /** @type {Record<string, string>} */ ({ 'en-tête': 'En-tête', navigation: 'Menu', contenu: 'Contenu', 'à côté': 'Colonne à côté', pied: 'Pied de page', page: 'Page' });
+export const ENDROITS = /** @type {Record<string, string>} */ ({ 'en-tête': 'En-tête', navigation: 'Menu', contenu: 'Contenu', 'à côté': 'Colonne à côté', pied: 'Pied de page', page: 'Page' });
 /** Ce qu'on décide d'une chose, en mots d'usage. */
 const GENRES = /** @type {Record<string, string>} */ ({ fond: 'fond', aplat: 'fond', bordure: 'contour', paire: 'texte sur fond', style: 'style du texte' });
 const APPOINT = new Set(['small', 'time', 'figcaption', 'caption']);
@@ -106,11 +111,12 @@ const hex = (h) => typeof h === 'string' && /^#[0-9a-f]{6}$/.test(h);
 /**
  * Les choses à décider d'un relevé, et leur compte par page. Un relevé d'avant n'a pas d'éléments : rien n'est relevé.
  * @param {import('../composants/constat.js').ReleveFichier} releve
- * @param {{ classement?: import('../composants/classement.js').Classement, table?: Table, regles?: Regles, marque?: Marque | null }} [opts]
- *   marque : les valeurs des rôles de la marque saisie ; sans elle, « change l'aspect » n'est pas mesuré
+ * @param {{ classement?: import('../composants/classement.js').Classement, table?: Table, regles?: Regles, marque?: Marque | null, elements?: Map<string, ElementDeChose[]> }} [opts]
+ *   marque : les valeurs des rôles de la marque saisie ; sans elle, « change l'aspect » n'est pas mesuré ; elements :
+ *   reçoit, par clé de chose, chaque élément qui la porte, pour qui écrit la feuille des rôles
  * @returns {Roles}
  */
-export function rolesDuReleve(releve, { classement, table = lireTable(), regles = lireRegles(), marque = null } = {}) {
+export function rolesDuReleve(releve, { classement, table = lireTable(), regles = lireRegles(), marque = null, elements } = {}) {
   if (!Array.isArray(releve.elements)) return { releves: false, gabarit: compte([]), pages: [], choses: [] };
   const S = Object.fromEntries(Object.entries(regles.seuils).map(([k, v]) => [k, v.valeur]));
   const texteRegle = new Map(regles.regles.map((g) => [g.id, g.regle]));
@@ -187,6 +193,7 @@ export function rolesDuReleve(releve, { classement, table = lireTable(), regles 
    */
   const poser = (e, cle, c) => {
     const k = JSON.stringify(cle);
+    elements?.set(k, [...(elements.get(k) ?? []), { page: e.page, chemin: e.chemin, extrait: e.extrait }]);
     if (c.genre === 'paire' && !c.composant && hex(String(c.parametres.fond)) && surUnAplat(e, String(c.parametres.fond))) surAplat.add(k);
     const nom = releve.pages[e.page]?.nom ?? '';
     const boite = e.boite ? [{ page: e.page, ...e.boite }] : [];
