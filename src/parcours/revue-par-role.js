@@ -46,9 +46,12 @@ function pastille(c) {
   return '';
 }
 
-/** Ce qui a été décidé, en mots. @param {import('../roles/revue.js').Decision} d */
-const dite = (d) =>
-  d.suit ? `Suit le fond : ${d.role}` : d.geste === 'accepté' ? `Accepté : ${d.role}` : d.geste === 'changé' ? `Changé : ${d.role}` : d.geste === 'hors système' ? 'Gardé hors du système' : d.geste === 'plus tard' ? 'Plus tard' : 'Reprise';
+/**
+ * Ce qui a été décidé, en mots ; une décision reprise d'une autre chose dit laquelle (D117).
+ * @param {import('../roles/revue.js').Decision} d @param {string} [dapres]  où la décision reprise a été prise
+ */
+const dite = (d, dapres) =>
+  d.dapres && dapres ? `D’après ${dapres} : ${d.role ?? 'gardé hors du système'}` : d.suit ? `Suit le fond : ${d.role}` : d.geste === 'accepté' ? `Accepté : ${d.role}` : d.geste === 'changé' ? `Changé : ${d.role}` : d.geste === 'hors système' ? 'Gardé hors du système' : d.geste === 'plus tard' ? 'Plus tard' : 'Reprise';
 
 /** La raison d'une chose, en une ligne : la classe de sa pièce, puis la raison de la table ou de la règle. @param {import('../roles/roles.js').Chose} c */
 const raison = (c) => (c.composant ? `Classé ${c.groupe}${c.partie ? `, ${c.partie}` : ''} — ${c.raison}` : c.raison);
@@ -101,7 +104,7 @@ function panneau(v, l, choix) {
 <details class="autre"${retenu && retenu !== propose ? ' open' : ''}><summary>Choisir un autre rôle</summary><fieldset class="roles"><legend>Les plus proches</legend>${rangee(autres)}</fieldset>${tous}</details>`
     : `<fieldset class="roles"><legend>Choisis un rôle</legend>${entete}${rangee(choix.montres)}</fieldset>${tous}`;
   const principal = propose ? 'Accepter' : retenu ? 'Valider' : 'Choisis un rôle';
-  const deja = d && d.geste !== 'repris' ? `<p class="decision">${esc(`Décidé : ${dite(d)}`)}</p>` : '';
+  const deja = d && d.geste !== 'repris' ? `<p class="decision">${esc(`Décidé : ${dite(d, l.dapres)}`)}</p>` : '';
   const montre = [...choix.montres, ...choix.autres].find((r) => r.role === retenu);
   const suit = montre?.suit ? `Le texte posé dessus suit : ${montre.suit.role}${montre.suit.contraste === null ? '' : `, ${ratio(montre.suit.contraste)}`}.` : '';
   const effets = `<p class="effet" aria-live="polite">${esc(montre?.effet ?? '')}</p>${c.genre === 'fond' || c.genre === 'aplat' ? `<p class="suit-texte">${esc(suit)}</p>` : ''}`;
@@ -126,7 +129,7 @@ const attendLigne = (l) => !l.decision || l.decision.geste === 'repris';
 function ligne(l, i, ouverte, o) {
   const d = l.decision;
   const faite = !attendLigne(l);
-  const etat = d && d.geste !== 'repris' ? dite(d) : d ? 'reprise' : l.chose.source === 'à toi' ? 'à toi' : '';
+  const etat = d && d.geste !== 'repris' ? dite(d, l.dapres) : d ? 'reprise' : l.chose.source === 'à toi' ? 'à toi' : '';
   return `<li class="chose${ouverte ? ' ouverte' : ''}${faite ? ' faite' : ''}"><a class="nom-chose" href="${esc(lien({ ...o, chose: l.chose.cle }))}"${ouverte ? ' aria-current="true"' : ''}><span class="rang-chose"${faite ? ' aria-label="fait"' : ''}>${faite ? '✓' : i + 1}</span>${pastille(l.chose)}<span class="nom-ligne">${esc(l.chose.nom)}</span>${etat ? `<span class="etat-chose">${esc(etat)}</span>` : ''}</a></li>`;
 }
 
@@ -356,7 +359,8 @@ function deja(v, ouvert) {
 function fin(v) {
   const f = v.fin;
   if (!f) return '';
-  const dit = `${nombre(f.decisions, 'décision', 'décisions')}, ${f.pourToutes} ${f.pourToutes > 1 ? 'valent' : 'vaut'} pour toutes les pages${f.plusTard ? `, dont ${f.plusTard} plus tard` : ''}.`;
+  const reprises = f.dapres ? `, dont ${nombre(f.dapres, 'reprise', 'reprises')} d’une décision déjà prise` : '';
+  const dit = `${nombre(f.decisions, 'décision', 'décisions')}${reprises}, ${f.pourToutes} ${f.pourToutes > 1 ? 'valent' : 'vaut'} pour toutes les pages${f.plusTard ? `, dont ${f.plusTard} plus tard` : ''}.`;
   const suite = f.suivante
     ? `<a class="suivante" href="${esc(lien({ etape: f.suivante }))}">${v.etape.gabarit ? 'Page 1' : 'Page suivante'}</a>`
     : '<p>Dernière page de la mesure.</p>';

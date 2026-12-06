@@ -49,10 +49,20 @@
  *   RP20 la raison d'une chose à décider dit ce que le choix change, en mots de designer, jamais « à confirmer » ;
  *   RP21 une fenêtre de consentement aux cookies, posée par un tiers, n'est pas à revoir : aucune de ses choses n'est
  *        dans la revue, la page en compte les éléments, et l'écran le dit.
+ * Une décision se propage (D117) :
+ *   RP22 la même chose ailleurs suit : un aplat tranché emmène l'aplat de la même couleur posé à un autre endroit,
+ *        sur une autre page, avec le même rôle ; la décision dit d'après quoi ; sa page ne la redemande pas, la file la
+ *        montre « D'après la page 1 », la fin de page la compte, et le dernier geste dit combien d'endroits suivent ;
+ *   RP23 ce qui suit reste à toi : une chose tranchée à part ne bouge pas ; changer la première change celles qui la
+ *        suivent ; « Annuler » défait le tout ; « Plus tard » sur la première rend les autres à la file ;
+ *   RP24 seulement la même chose : même genre, même emploi, mêmes paramètres, hors composant, rien à proposer ; une
+ *        autre couleur, une chose d'office ou une pièce de composant ne suivent jamais ;
+ *   RP25 la clé tient : une décision gardée sous une couleur à moins de ΔE 5 de celle d'une chose de la mesure la
+ *        retrouve ; une couleur plus loin ne retrouve rien.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -609,4 +619,105 @@ test('RP21 une fenêtre de consentement aux cookies n’est pas à revoir', () =
   assert.ok(/** @type {any} */ (p2).consentement >= 3, 'la page compte ses éléments');
   const h = ecran(vueDeLaRevue(roles, { decisions: {} }, { etape: 2 }));
   assert.match(texte(h), /Une fenêtre de consentement aux cookies est laissée de côté : posée par un tiers, elle n’est pas à revoir\./);
+});
+
+/** L'aplat bleu clair de la page 1 (le contenu) et celui de la page 2 (à côté) : la même chose, à deux endroits. */
+const aplats = () => {
+  const l = roles.choses.filter((c) => c.genre === 'aplat' && c.parametres.couleur === '#cfe3ff');
+  return { ici: /** @type {any} */ (l.find((c) => c.endroit === 'contenu')), ailleurs: /** @type {any} */ (l.find((c) => c.endroit === 'à côté')) };
+};
+
+test('RP22 la même chose ailleurs suit : même rôle, dit d’après quoi, sa page ne la redemande pas', () => {
+  const { ici, ailleurs } = aplats();
+  assert.ok(ici && ailleurs && ici.cle !== ailleurs.cle, 'deux choses, deux endroits');
+  assert.notEqual(ici.premiere, ailleurs.premiere, 'sur deux pages');
+  assert.equal(ailleurs.source, 'à toi');
+  const f = neuf();
+  assert.equal(deciderRole(f, roles, { geste: 'choisir', cle: ici.cle, role: 'background.brand.subtle' }), null);
+  const d = lireDecisionsRoles(f);
+  assert.deepEqual([d.decisions[ailleurs.cle].role, d.decisions[ailleurs.cle].dapres], ['background.brand.subtle', ici.cle]);
+  assert.match(String(d.dernier?.texte), /1 autre endroit suit/);
+  const v = vueDeLaRevue(roles, d, { etape: 2 });
+  const ligne = v.file.find((l) => l.chose.cle === ailleurs.cle);
+  assert.ok(ligne?.decision, 'la page 2 la porte, déjà tranchée');
+  assert.notEqual(v.ouverte?.chose.cle, ailleurs.cle, 'elle ne s’ouvre pas');
+  const sans = vueDeLaRevue(roles, { decisions: {} }, { etape: 2 });
+  assert.equal(sans.reste - v.reste >= 1, true, 'la page 2 est plus courte');
+  assert.match(texte(ecran(v)), /D’après la page 1 : background\.brand\.subtle/);
+  // La fin de page compte ce qui vient d'une autre page.
+  for (const l of v.file) if (!l.decision) deciderRole(f, roles, { geste: 'hors', cle: l.chose.cle });
+  const fin = vueDeLaRevue(roles, lireDecisionsRoles(f), { etape: 2 });
+  assert.equal(fin.fin?.dapres, 1);
+  assert.match(texte(ecran(fin)), /dont 1 reprise d’une décision déjà prise/);
+});
+
+test('RP23 ce qui suit reste à toi : tranché à part, changé, annulé, rendu à la file', () => {
+  const { ici, ailleurs } = aplats();
+  let f = neuf();
+  // Tranchée à part d'abord, elle ne bouge pas.
+  deciderRole(f, roles, { geste: 'choisir', cle: ailleurs.cle, role: 'background.accent.subtle' });
+  deciderRole(f, roles, { geste: 'choisir', cle: ici.cle, role: 'background.brand.subtle' });
+  let d = lireDecisionsRoles(f).decisions;
+  assert.deepEqual([d[ailleurs.cle].role, d[ailleurs.cle].dapres], ['background.accent.subtle', undefined]);
+  // Changer la première change celle qui la suit ; « Annuler » revient au choix d'avant.
+  f = neuf();
+  deciderRole(f, roles, { geste: 'choisir', cle: ici.cle, role: 'background.brand.subtle' });
+  deciderRole(f, roles, { geste: 'choisir', cle: ici.cle, role: 'background.accent.subtle' });
+  d = lireDecisionsRoles(f).decisions;
+  assert.deepEqual([d[ailleurs.cle].role, d[ailleurs.cle].dapres], ['background.accent.subtle', ici.cle]);
+  deciderRole(f, roles, { geste: 'annuler' });
+  d = lireDecisionsRoles(f).decisions;
+  assert.deepEqual([d[ici.cle].role, d[ailleurs.cle].role], ['background.brand.subtle', 'background.brand.subtle']);
+  // Gardée hors du système : celle d'ailleurs aussi. « Plus tard » : elle revient dans la file.
+  deciderRole(f, roles, { geste: 'hors', cle: ici.cle });
+  d = lireDecisionsRoles(f).decisions;
+  assert.deepEqual([d[ailleurs.cle].geste, d[ailleurs.cle].dapres], ['hors système', ici.cle]);
+  deciderRole(f, roles, { geste: 'plus-tard', cle: ici.cle });
+  d = lireDecisionsRoles(f).decisions;
+  assert.equal(d[ailleurs.cle], undefined);
+  // Reprise à la main, celle qui suivait ne suit plus.
+  deciderRole(f, roles, { geste: 'choisir', cle: ici.cle, role: 'background.brand.subtle' });
+  deciderRole(f, roles, { geste: 'choisir', cle: ailleurs.cle, role: 'background.accent.subtle' });
+  deciderRole(f, roles, { geste: 'choisir', cle: ici.cle, role: 'background.subtle' });
+  d = lireDecisionsRoles(f).decisions;
+  assert.deepEqual([d[ailleurs.cle].role, d[ailleurs.cle].dapres], ['background.accent.subtle', undefined]);
+});
+
+test('RP24 seulement la même chose : même emploi, mêmes paramètres, hors composant, rien à proposer', () => {
+  const { ici, ailleurs } = aplats();
+  const f = neuf();
+  deciderRole(f, roles, { geste: 'choisir', cle: ici.cle, role: 'background.brand.subtle' });
+  const d = lireDecisionsRoles(f).decisions;
+  const suivent = Object.entries(d).filter(([, x]) => x.dapres).map(([k]) => k);
+  assert.deepEqual(suivent, [ailleurs.cle]);
+  for (const k of Object.keys(d)) {
+    const c = /** @type {any} */ (roles.choses.find((x) => x.cle === k));
+    if (k === ici.cle) continue;
+    assert.ok(!c.composant, `${c.nom} : hors composant`);
+    assert.ok(c.source === 'à toi', `${c.nom} : rien n’était proposé`);
+  }
+  // Une chose de composant ne propage rien, même de la même couleur ailleurs.
+  const badge = /** @type {any} */ (roles.choses.find((c) => c.composant && c.genre === 'fond' && c.source === 'à toi'));
+  const g = neuf();
+  deciderRole(g, roles, { geste: 'choisir', cle: badge.cle, role: 'background.accent.subtle' });
+  assert.deepEqual(Object.values(lireDecisionsRoles(g).decisions).filter((x) => x.dapres), []);
+});
+
+test('RP25 la clé tient : une couleur à moins de ΔE 5 retrouve sa décision, une plus lointaine non', () => {
+  const { ici } = aplats();
+  const proche = ici.cle.replace('#cfe3ff', '#cde2fe');
+  const loin = ici.cle.replace('#cfe3ff', '#9fc3ff');
+  assert.ok(deltaE(toLab('#cfe3ff'), toLab('#cde2fe')) < 5 && deltaE(toLab('#cfe3ff'), toLab('#9fc3ff')) >= 5);
+  const decision = { geste: /** @type {const} */ ('changé'), role: 'background.brand.subtle', nom: ici.nom };
+  const v = vueDeLaRevue(roles, { decisions: { [proche]: decision } }, { etape: 1 });
+  assert.equal(v.file.find((l) => l.chose.cle === ici.cle)?.decision?.role, 'background.brand.subtle');
+  const w = vueDeLaRevue(roles, { decisions: { [loin]: decision } }, { etape: 1 });
+  assert.equal(w.file.find((l) => l.chose.cle === ici.cle)?.decision, null);
+  // Un geste récrit la décision sous la clé de la mesure.
+  const f = neuf();
+  writeFileSync(f, JSON.stringify({ decisions: { [proche]: decision } }));
+  const autre = /** @type {any} */ (v.file.find((l) => !l.decision));
+  deciderRole(f, roles, { geste: 'hors', cle: autre.chose.cle });
+  const d = lireDecisionsRoles(f).decisions;
+  assert.ok(d[ici.cle] && !d[proche]);
 });
